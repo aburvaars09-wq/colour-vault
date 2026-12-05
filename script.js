@@ -29,7 +29,9 @@ const boardFrame = document.querySelector(".board-frame");
 const levelTransition = document.querySelector("#level-transition");
 const levelTransitionTitle = levelTransition.querySelector(".level-transition-title");
 const levelTransitionMessage = document.querySelector("#level-transition-message");
+const playAgainButton = document.querySelector("#play-again-button");
 const runExpiredOverlay = document.querySelector("#run-expired-overlay");
+const runExpiredTitle = document.querySelector("#run-expired-title");
 const retryLevelButton = document.querySelector("#retry-level-button");
 const touchControls = document.querySelector("#touch-controls");
 const touchControlHelp = document.querySelector("#touch-control-help");
@@ -285,6 +287,7 @@ function expireCurrentLevel() {
   player.vx = 0;
   player.vy = 0;
   clearMovementInputs();
+  runExpiredTitle.textContent = "GAME OVER";
   runExpiredOverlay.hidden = false;
   document.querySelector("#run-expired-message").textContent =
     `You scored ${score} points. Retry Level ${getCurrentLevel().number} to try again.`;
@@ -1248,7 +1251,7 @@ function updateTransitionControls() {
   newBoardButton.disabled = transitionStarted || runExpired;
   lockButton.disabled = transitionStarted || runExpired;
   controlModeButton.disabled = transitionStarted || runExpired;
-  magnetStrengthSlider.disabled = runExpired;
+  magnetStrengthSlider.disabled = transitionStarted || runExpired;
   updateTouchControlsEnabled();
   updateKeyHud();
 }
@@ -1265,27 +1268,30 @@ function completeCurrentLevel() {
   player.vy = 0;
   window.clearTimeout(resetTimeoutId);
   const nextLevel = LEVELS[currentLevelIndex + 1];
-  levelTransitionTitle.textContent = currentLevelIndex === 0 ? "LEVEL 1 COMPLETE!" : "LEVEL COMPLETE!";
-  levelTransitionMessage.textContent = nextLevel
-    ? currentLevelIndex === 0
-      ? `Great work! You mastered the sequence, key colors, and door. Entering Level ${nextLevel.number} · ${nextLevel.name}.`
-      : `Entering Level ${nextLevel.number} · ${nextLevel.name}`
-    : "All available vaults cleared!";
+  const isFinalVictory = !nextLevel;
+  levelTransitionTitle.textContent = isFinalVictory
+    ? "VICTORY!"
+    : `LEVEL ${getCurrentLevel().number} COMPLETE!`;
+  levelTransitionMessage.textContent = isFinalVictory
+    ? `Congratulations! You completed all ${LEVELS.length} levels. Final score: ${score}.`
+    : `Great work! You completed Level ${getCurrentLevel().number}. Entering Level ${nextLevel.number} · ${nextLevel.name}.`;
+  levelTransition.classList.toggle("is-victory", isFinalVictory);
+  playAgainButton.hidden = !isFinalVictory;
+  playAgainButton.disabled = !isFinalVictory;
   levelTransition.hidden = false;
   boardFrame.classList.add("is-transitioning");
-  setStatus(currentLevelIndex === 0
-    ? "LEVEL 1 COMPLETE! Preparing the next vault..."
-    : "LEVEL COMPLETE! Preparing the next vault...", "success");
+  setStatus(isFinalVictory
+    ? `VICTORY! You completed all ${LEVELS.length} levels. Final score: ${score}.`
+    : `LEVEL ${getCurrentLevel().number} COMPLETE! Preparing the next vault...`,
+  "success");
   updateLevelGuide();
   updateTransitionControls();
+  if (isFinalVictory) {
+    return;
+  }
   transitionTimerId = window.setTimeout(() => {
     transitionTimerId = 0;
-    if (nextLevel) {
-      loadLevel(currentLevelIndex + 1);
-      return;
-    }
-    setStatus("LEVEL COMPLETE! You cleared all available vaults.", "success");
-    levelTransitionMessage.textContent = "You cleared every available vault!";
+    loadLevel(currentLevelIndex + 1);
   }, 1250);
 }
 
@@ -1309,7 +1315,18 @@ function loadLevel(levelIndex) {
   animationFrameId = 0;
   window.clearTimeout(resetTimeoutId);
   window.clearTimeout(transitionTimerId);
+  window.clearTimeout(errorTimeoutId);
+  errorTimeoutId = 0;
+  window.cancelAnimationFrame(keyFeedbackFrameId);
+  keyFeedbackFrameId = 0;
+  keyFeedback = null;
+  window.cancelAnimationFrame(playerAnimationFrameId);
+  playerAnimationFrameId = 0;
+  lastPlayerFrameTime = 0;
   levelTransition.hidden = true;
+  levelTransition.classList.remove("is-victory");
+  playAgainButton.hidden = true;
+  playAgainButton.disabled = true;
   runExpiredOverlay.hidden = true;
   boardFrame.classList.remove("is-transitioning");
   updateLevelHud();
@@ -1337,6 +1354,22 @@ function restartCurrentLevel() {
     toggleControlMode();
   }
   loadLevel(levelIndex);
+}
+
+function restartEntireGame() {
+  stopLevelTimer();
+  clearMovementInputs();
+  score = 0;
+  awardedObjectives.clear();
+  runExpired = false;
+  levelComplete = false;
+  transitionStarted = false;
+  controlMode = "puzzle";
+  controlModeLabel.textContent = "Puzzle controls";
+  controlModeButton.textContent = "Switch to player mode";
+  controlModeButton.setAttribute("aria-pressed", "false");
+  loadLevel(0);
+  setStatus("A new game is ready. Solve the sequence to begin.", "success");
 }
 
 function getTileAtPoint(x, y, width, height) {
@@ -1805,6 +1838,7 @@ newBoardButton.addEventListener("click", () => {
   }
 });
 retryLevelButton.addEventListener("click", restartCurrentLevel);
+playAgainButton.addEventListener("click", restartEntireGame);
 lockButton.addEventListener("click", handleLockClick);
 keyButton.addEventListener("click", handleKeyClick);
 changeKeyColorButton.addEventListener("click", cycleKeyColor);

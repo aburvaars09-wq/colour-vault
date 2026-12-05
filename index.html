@@ -51,6 +51,7 @@
             <div id="level-transition" class="level-transition" role="status" aria-live="assertive" hidden>
               <span class="level-transition-title">LEVEL COMPLETE!</span>
               <span id="level-transition-message" class="level-transition-message">Entering the next vault...</span>
+              <button id="play-again-button" class="new-board-button" type="button" hidden disabled>Play Again</button>
             </div>
           </div>
           <div class="world-frame">
@@ -60,7 +61,7 @@
           </div>
           <div id="run-expired-overlay" class="run-expired-overlay" role="alert" aria-labelledby="run-expired-title" aria-describedby="run-expired-message" hidden>
             <div class="run-expired-card">
-              <p id="run-expired-title" class="level-transition-title">TIME UP</p>
+              <p id="run-expired-title" class="level-transition-title">GAME OVER</p>
               <p id="run-expired-message" class="level-transition-message">Your score is saved for this attempt. Try Level 1 again.</p>
               <button id="retry-level-button" class="new-board-button" type="button">Retry Level 1</button>
             </div>

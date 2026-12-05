@@ -245,6 +245,14 @@ h1 {
   animation: vaultTransitionIn 420ms ease both;
 }
 
+.level-transition.is-victory {
+  pointer-events: auto;
+}
+
+#play-again-button[hidden] {
+  display: none;
+}
+
 .level-transition-title {
   color: var(--accent);
   font-family: "Space Grotesk", sans-serif;
@@ -290,6 +298,10 @@ h1 {
 .run-expired-card .level-transition-title,
 .run-expired-card .level-transition-message {
   margin: 0;
+}
+
+.run-expired-card .level-transition-title {
+  color: #ff8290;
 }
 
 @keyframes vaultTransitionIn {
