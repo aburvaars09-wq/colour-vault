@@ -133,7 +133,7 @@ h1 {
 }
 
 .run-hud.has-switch-resource {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .run-stat {
@@ -163,7 +163,6 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
-#timer-resource-hud[hidden],
 #switch-resource-hud[hidden] {
   display: none;
 }
