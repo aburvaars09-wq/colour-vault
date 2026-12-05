@@ -29,19 +29,35 @@
         </div>
 
         <div class="board-frame">
-          <canvas id="game-canvas" aria-label="Color Vault puzzle board">
+          <canvas id="game-canvas" aria-label="Color Vault puzzle board. Use the arrow keys to choose a tile and Enter to select it." tabindex="0">
             Your browser does not support HTML Canvas.
           </canvas>
+        </div>
+
+        <div class="target-panel">
+          <div class="target-copy">
+            <p class="eyebrow">Unlock sequence</p>
+            <p>Match these colors in order to earn the key.</p>
+          </div>
+          <div id="target-sequence" class="target-sequence" role="group" aria-label="Target color sequence"></div>
         </div>
 
         <div class="game-controls">
           <p id="game-status" class="game-status" role="status" aria-live="polite">
             Your puzzle board is ready.
           </p>
-          <button id="new-board-button" class="new-board-button" type="button">
-            <span aria-hidden="true">↻</span>
-            New board
-          </button>
+          <div class="game-actions">
+            <button id="lock-button" class="scene-action-button" type="button" aria-label="Try the vault lock">
+              <span aria-hidden="true">▣</span> Lock
+            </button>
+            <button id="key-button" class="scene-action-button" type="button" aria-label="Use the key" disabled>
+              <span aria-hidden="true">⚿</span> Use key
+            </button>
+            <button id="new-board-button" class="new-board-button" type="button">
+              <span aria-hidden="true">↻</span>
+              New board
+            </button>
+          </div>
         </div>
       </section>
 
