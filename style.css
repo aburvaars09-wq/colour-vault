@@ -22,7 +22,8 @@ body {
   min-height: 100vh;
   margin: 0;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(86, 74, 139, 0.16), transparent 49%),
+    radial-gradient(ellipse at 50% 43%, rgba(93, 113, 155, 0.2), transparent 48%),
+    radial-gradient(ellipse at 12% 78%, rgba(81, 197, 190, 0.07), transparent 32%),
     #10131d;
 }
 
@@ -87,10 +88,10 @@ a {
   width: min(100%, 720px);
   margin: auto;
   padding: clamp(24px, 5vw, 48px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(207, 220, 244, 0.12);
   border-radius: 22px;
-  background: rgba(26, 29, 42, 0.88);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.28);
+  background: linear-gradient(145deg, rgba(33, 38, 53, 0.96), rgba(23, 26, 38, 0.96));
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
 }
 
 .game-intro {
@@ -124,10 +125,11 @@ h1 {
 
 .board-frame {
   overflow: hidden;
-  padding: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 16px;
-  background: #141722;
+  padding: 10px;
+  border: 1px solid rgba(197, 214, 240, 0.16);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #1d2633, #111720);
+  box-shadow: 0 12px 28px rgba(5, 9, 15, 0.24) inset;
 }
 
 #game-canvas {
@@ -229,7 +231,7 @@ h1 {
   }
 
   .board-frame {
-    padding: 9px;
+    padding: 7px;
   }
 
   #game-canvas {
