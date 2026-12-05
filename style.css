@@ -125,7 +125,15 @@ h1 {
   line-height: 1.6;
 }
 
-.board-frame {
+.game-play-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(200px, 0.85fr);
+  gap: 12px;
+}
+
+.board-frame,
+.world-frame {
+  position: relative;
   overflow: hidden;
   padding: 10px;
   border: 1px solid rgba(197, 214, 240, 0.16);
@@ -134,18 +142,95 @@ h1 {
   box-shadow: 0 12px 28px rgba(5, 9, 15, 0.24) inset;
 }
 
-#game-canvas {
+#game-canvas,
+#world-canvas {
   display: block;
   width: 100%;
   height: clamp(250px, 43vw, 360px);
-  cursor: pointer;
   outline: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  transition: opacity 420ms ease, filter 420ms ease, transform 420ms ease;
 }
 
-#game-canvas:focus-visible {
+#game-canvas {
+  cursor: pointer;
+}
+
+#world-canvas {
+  cursor: default;
+}
+
+.board-frame.is-transitioning #game-canvas {
+  opacity: 0.18;
+  filter: blur(3px);
+  transform: scale(0.97);
+}
+
+.board-frame.is-level-entering #game-canvas {
+  animation: vaultLevelEnter 650ms ease both;
+}
+
+.level-transition[hidden] {
+  display: none;
+}
+
+.level-transition {
+  position: absolute;
+  z-index: 1;
+  inset: 10px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid rgba(201, 243, 107, 0.46);
+  border-radius: 13px;
+  background: rgba(13, 18, 27, 0.88);
+  box-shadow: 0 0 44px rgba(201, 243, 107, 0.2);
+  text-align: center;
+  pointer-events: none;
+  animation: vaultTransitionIn 420ms ease both;
+}
+
+.level-transition-title {
+  color: var(--accent);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(20px, 5vw, 32px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.level-transition-message {
+  color: #e5e8ef;
+  font-size: 13px;
+}
+
+@keyframes vaultTransitionIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vaultLevelEnter {
+  from {
+    opacity: 0.35;
+    transform: scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+#game-canvas:focus-visible,
+#world-canvas:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
 }
@@ -469,6 +554,11 @@ h1 {
   transform: translateY(-1px);
 }
 
+.new-board-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .new-board-button:focus-visible,
 .brand:focus-visible {
   outline: 2px solid #fff;
@@ -505,6 +595,10 @@ h1 {
     letter-spacing: 0.1em;
   }
 
+  #level-indicator {
+    color: var(--accent);
+  }
+
   .game-card {
     padding: 26px 20px 20px;
     border-radius: 18px;
@@ -527,6 +621,18 @@ h1 {
 
   .board-frame {
     padding: 7px;
+  }
+
+  .game-play-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .world-frame {
+    padding: 7px;
+  }
+
+  #world-canvas {
+    height: clamp(220px, 62vw, 300px);
   }
 
   .target-panel {
@@ -605,7 +711,8 @@ h1 {
     padding: 24px 8px 16px;
   }
 
-  .board-frame {
+  .board-frame,
+  .world-frame {
     padding: 2px;
   }
 
@@ -642,5 +749,6 @@ h1 {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

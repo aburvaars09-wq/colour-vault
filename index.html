@@ -22,22 +22,33 @@
       <section class="game-card" aria-labelledby="game-title">
         <div class="game-intro">
           <div>
-            <p class="eyebrow">The vault is waiting</p>
+            <p class="eyebrow">The vault is waiting · <span id="level-indicator" aria-live="polite">Level 1 · Entry Vault</span></p>
             <h1 id="game-title">Find the right<br class="mobile-break"> combination.</h1>
           </div>
           <p class="game-description">Take a moment, look at the colors, and get ready to crack the vault.</p>
         </div>
 
-        <div class="board-frame">
-          <canvas id="game-canvas" aria-label="Color Vault puzzle board. Tap or click a tile to select it. Use the arrow keys and Enter when using a keyboard." tabindex="0">
-            Your browser does not support HTML Canvas.
-          </canvas>
+        <div class="game-play-area">
+          <div class="board-frame">
+            <canvas id="game-canvas" aria-label="Color Vault puzzle board. Tap or click a tile to select it. Use the arrow keys and Enter when using a keyboard." tabindex="0">
+              Your browser does not support HTML Canvas.
+            </canvas>
+            <div id="level-transition" class="level-transition" role="status" aria-live="assertive" hidden>
+              <span class="level-transition-title">LEVEL COMPLETE!</span>
+              <span id="level-transition-message" class="level-transition-message">Entering the next vault...</span>
+            </div>
+          </div>
+          <div class="world-frame">
+            <canvas id="world-canvas" aria-label="Vault room. Move with the arrow keys, WASD, or touch controls. Approach the key to collect it and the door to unlock it." tabindex="0">
+              Your browser does not support HTML Canvas.
+            </canvas>
+          </div>
         </div>
 
         <div class="target-panel">
           <div class="target-copy">
             <p class="eyebrow">Unlock sequence</p>
-            <p>Match these colors in order to earn the key.</p>
+            <p id="puzzle-instruction">Match these colors in order to earn the key.</p>
           </div>
           <div id="target-sequence" class="target-sequence" role="group" aria-label="Target color sequence"></div>
         </div>
