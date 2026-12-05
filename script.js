@@ -19,9 +19,15 @@ const controlModeButton = document.querySelector("#control-mode-button");
 const controlModeLabel = document.querySelector("#control-mode-label");
 const levelIndicator = document.querySelector("#level-indicator");
 const puzzleInstruction = document.querySelector("#puzzle-instruction");
+const levelGuide = document.querySelector("#level-guide");
+const timerValue = document.querySelector("#timer-value");
+const scoreValue = document.querySelector("#score-value");
 const boardFrame = document.querySelector(".board-frame");
 const levelTransition = document.querySelector("#level-transition");
+const levelTransitionTitle = levelTransition.querySelector(".level-transition-title");
 const levelTransitionMessage = document.querySelector("#level-transition-message");
+const runExpiredOverlay = document.querySelector("#run-expired-overlay");
+const retryLevelButton = document.querySelector("#retry-level-button");
 const touchControls = document.querySelector("#touch-controls");
 const touchControlHelp = document.querySelector("#touch-control-help");
 const touchMovementButtons = Array.from(document.querySelectorAll(".touch-move-button"));
@@ -93,6 +99,8 @@ const MAGNET_RANGE = 120;
 const PLAYER_ACCELERATION = 760;
 const MAGNET_ACCELERATION = 680;
 const PLAYER_MAX_SPEED = 220;
+const LEVEL_ONE_TIME_LIMIT_SECONDS = 120;
+const LEVEL_ONE_SCORE = { sequence: 100, key: 100, unlock: 200 };
 
 let board = [];
 let targetSequence = [];
@@ -129,6 +137,12 @@ let lastTileClickTime = 0;
 let currentLevelIndex = 0;
 let transitionStarted = false;
 let transitionTimerId = 0;
+let levelOneTimeRemainingMs = LEVEL_ONE_TIME_LIMIT_SECONDS * 1000;
+let levelOneTimerDeadline = 0;
+let levelOneTimerIntervalId = 0;
+let levelOneTimerStarted = false;
+let runExpired = false;
+let score = 0;
 
 function roundedRect(x, y, width, height, radius) {
   context.beginPath();
@@ -147,6 +161,124 @@ function shuffle(items) {
 function setStatus(message, state = "") {
   statusMessage.textContent = message;
   statusMessage.dataset.state = state;
+}
+
+function formatTime(milliseconds) {
+  const totalSeconds = Math.ceil(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateRunHud() {
+  const formattedTime = formatTime(levelOneTimeRemainingMs);
+  if (timerValue.textContent !== formattedTime) {
+    timerValue.textContent = formattedTime;
+  }
+  timerValue.classList.toggle("is-low", levelOneTimeRemainingMs > 0 && levelOneTimeRemainingMs <= 15000);
+  const formattedScore = String(score);
+  if (scoreValue.textContent !== formattedScore) {
+    scoreValue.textContent = formattedScore;
+  }
+}
+
+function awardPoints(points) {
+  if (runExpired || currentLevelIndex !== 0) {
+    return;
+  }
+  score += points;
+  updateRunHud();
+}
+
+function levelOnePointsText(points) {
+  return currentLevelIndex === 0 ? ` +${points} points.` : "";
+}
+
+function updateLevelOneTimer() {
+  if (!levelOneTimerDeadline) {
+    return;
+  }
+  levelOneTimeRemainingMs = Math.max(0, levelOneTimerDeadline - Date.now());
+  updateRunHud();
+  if (levelOneTimeRemainingMs === 0) {
+    expireLevelOneRun();
+  }
+}
+
+function startLevelOneCountdown() {
+  if (document.hidden || runExpired || currentLevelIndex !== 0 ||
+    levelComplete || transitionStarted || levelOneTimerDeadline) {
+    return;
+  }
+  levelOneTimerDeadline = Date.now() + levelOneTimeRemainingMs;
+  levelOneTimerIntervalId = window.setInterval(updateLevelOneTimer, 250);
+  updateLevelOneTimer();
+}
+
+function startLevelOneTimer() {
+  if (currentLevelIndex !== 0 || runExpired || levelOneTimerStarted) {
+    return;
+  }
+  levelOneTimerStarted = true;
+  startLevelOneCountdown();
+}
+
+function stopLevelOneTimer() {
+  if (levelOneTimerDeadline) {
+    levelOneTimeRemainingMs = Math.max(0, levelOneTimerDeadline - Date.now());
+  }
+  levelOneTimerDeadline = 0;
+  window.clearInterval(levelOneTimerIntervalId);
+  levelOneTimerIntervalId = 0;
+  updateRunHud();
+}
+
+function pauseLevelOneTimer() {
+  if (!levelOneTimerDeadline) {
+    return;
+  }
+  stopLevelOneTimer();
+  if (levelOneTimeRemainingMs === 0) {
+    expireLevelOneRun();
+  }
+}
+
+function resumeLevelOneTimer() {
+  if (levelOneTimerStarted && !runExpired && currentLevelIndex === 0 &&
+    !levelComplete && !transitionStarted) {
+    startLevelOneCountdown();
+  }
+}
+
+function expireLevelOneRun() {
+  if (runExpired || currentLevelIndex !== 0 || transitionStarted) {
+    return;
+  }
+  levelOneTimeRemainingMs = 0;
+  stopLevelOneTimer();
+  runExpired = true;
+  window.clearTimeout(resetTimeoutId);
+  window.clearTimeout(errorTimeoutId);
+  window.cancelAnimationFrame(animationFrameId);
+  window.cancelAnimationFrame(keyFeedbackFrameId);
+  window.cancelAnimationFrame(playerAnimationFrameId);
+  animationFrameId = 0;
+  keyFeedbackFrameId = 0;
+  playerAnimationFrameId = 0;
+  keyFeedback = null;
+  doorIsOpening = false;
+  doorOpenProgress = 0;
+  player.vx = 0;
+  player.vy = 0;
+  clearMovementInputs();
+  runExpiredOverlay.hidden = false;
+  document.querySelector("#run-expired-message").textContent =
+    `You scored ${score} points. Retry to start a fresh run.`;
+  levelGuide.textContent = "Time is up. Retry Level 1 to try the sequence, key, and door again.";
+  setStatus("Time's up! Retry Level 1 to play again.", "error");
+  updateTransitionControls();
+  drawBoard();
+  retryLevelButton.focus();
 }
 
 function getCurrentLevel() {
@@ -202,7 +334,7 @@ function clearMovementInputs() {
 }
 
 function updateTouchControlsEnabled() {
-  const enabled = controlMode === "player" && !transitionStarted;
+  const enabled = controlMode === "player" && !transitionStarted && !runExpired;
   touchControls.setAttribute("aria-disabled", String(!enabled));
   touchMovementButtons.forEach((button) => {
     button.disabled = !enabled;
@@ -231,9 +363,9 @@ function updateKeyHud() {
       ? "Collect key"
       : "Use key";
   keyButton.setAttribute("aria-label", buttonLabel);
-  keyButton.disabled = transitionStarted ||
+  keyButton.disabled = transitionStarted || runExpired ||
     ((!keySpawned && !keyAvailable) || doorIsOpening || doorOpenProgress >= 1);
-  changeKeyColorButton.disabled = transitionStarted ||
+  changeKeyColorButton.disabled = transitionStarted || runExpired ||
     (!keyAvailable || doorIsOpening || doorOpenProgress >= 1);
 }
 
@@ -600,7 +732,7 @@ function getWorldKeyBounds(width, height) {
 }
 
 function tryCollectWorldKey(width, height) {
-  if (!keySpawned || keyAvailable) {
+  if (!keySpawned || keyAvailable || runExpired) {
     return;
   }
   const keyCenter = getWorldKeyCenter(width, height);
@@ -611,12 +743,14 @@ function tryCollectWorldKey(width, height) {
   keySpawned = false;
   keyAvailable = true;
   updateKeyHud();
-  setStatus(`Key collected! Active color: ${getActiveKeyColor().name}. Press C or use Change Color.`, "success");
+  awardPoints(LEVEL_ONE_SCORE.key);
+  setStatus(`Key collected!${levelOnePointsText(LEVEL_ONE_SCORE.key)} Active color: ${getActiveKeyColor().name}. Press C or use Change Color.`, "success");
+  updateLevelGuide();
   triggerKeyFeedback(player.x, player.y, getActiveKeyColor());
 }
 
 function updatePlayerPhysics(deltaTime, width, height) {
-  if (controlMode !== "player" || transitionStarted) {
+  if (controlMode !== "player" || transitionStarted || runExpired) {
     player.vx = 0;
     player.vy = 0;
     return false;
@@ -681,7 +815,7 @@ function updatePlayerPhysics(deltaTime, width, height) {
     setStatus(doorOpenProgress >= 1
       ? "The vault is open. Move through the doorway to continue."
       : keyAvailable
-        ? `At the door. Use the ${getActiveKeyColor().name} key to unlock it.`
+        ? `At the door. It requires a ${requiredDoorColor.name} key; yours is ${getActiveKeyColor().name}.`
         : keySpawned
           ? "The door is locked. Collect the key from the room first."
           : "The door is locked. Solve the puzzle to earn its key.");
@@ -720,7 +854,7 @@ function animatePlayer(timestamp) {
 }
 
 function startPlayerAnimation() {
-  if (controlMode !== "player" || !playerInitialized || playerAnimationFrameId) {
+  if (controlMode !== "player" || !playerInitialized || playerAnimationFrameId || runExpired) {
     return;
   }
   lastPlayerFrameTime = 0;
@@ -832,7 +966,7 @@ function drawWorld() {
 }
 
 function startNewBoard(excludedSequence = null) {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
   const bounds = worldCanvas.getBoundingClientRect();
@@ -863,6 +997,7 @@ function startNewBoard(excludedSequence = null) {
   doorIsOpening = false;
   levelComplete = keepDoorOpen && levelComplete;
   updateKeyHud();
+  updateLevelGuide();
   renderTargetSequence();
   drawBoard();
   setStatus("A fresh board is ready.");
@@ -876,12 +1011,36 @@ function updateLevelHud() {
   const level = getCurrentLevel();
   levelIndicator.textContent = `Level ${level.number} · ${level.name}`;
   puzzleInstruction.textContent = level.objective;
+  updateLevelGuide();
+}
+
+function updateLevelGuide() {
+  if (currentLevelIndex !== 0) {
+    levelGuide.hidden = true;
+    return;
+  }
+  levelGuide.hidden = false;
+  if (runExpired) {
+    levelGuide.textContent = "Time is up. Retry Level 1 to try the sequence, key, and door again.";
+  } else if (levelComplete || transitionStarted) {
+    levelGuide.textContent = "Level complete! You solved the sequence, collected the key, and opened the matching door.";
+  } else if (doorIsOpening || doorOpenProgress > 0) {
+    levelGuide.textContent = "Step 4: Move into the open doorway to complete Level 1.";
+  } else if (keyAvailable) {
+    levelGuide.textContent =
+      `Step 3: The door needs ${requiredDoorColor.name}. Your key is ${getActiveKeyColor().name}. Use Change Color or C until they match, then use the key.`;
+  } else if (keySpawned) {
+    levelGuide.textContent = "Step 2: Switch to Player Mode and move close to the glowing key in the room to collect it.";
+  } else {
+    levelGuide.textContent = "Step 1: Select the puzzle tiles in the order shown. A wrong pick resets the sequence.";
+  }
 }
 
 function updateTransitionControls() {
   newBoardButton.disabled = transitionStarted;
-  lockButton.disabled = transitionStarted;
-  controlModeButton.disabled = transitionStarted;
+  lockButton.disabled = transitionStarted || runExpired;
+  controlModeButton.disabled = transitionStarted || runExpired;
+  magnetStrengthSlider.disabled = runExpired;
   updateTouchControlsEnabled();
   updateKeyHud();
 }
@@ -892,17 +1051,26 @@ function completeCurrentLevel() {
   }
   levelComplete = true;
   transitionStarted = true;
+  if (currentLevelIndex === 0) {
+    stopLevelOneTimer();
+  }
   clearMovementInputs();
   player.vx = 0;
   player.vy = 0;
   window.clearTimeout(resetTimeoutId);
   const nextLevel = LEVELS[currentLevelIndex + 1];
+  levelTransitionTitle.textContent = currentLevelIndex === 0 ? "LEVEL 1 COMPLETE!" : "LEVEL COMPLETE!";
   levelTransitionMessage.textContent = nextLevel
-    ? `Entering Level ${nextLevel.number} · ${nextLevel.name}`
+    ? currentLevelIndex === 0
+      ? `Great work! You mastered the sequence, key colors, and door. Entering Level ${nextLevel.number} · ${nextLevel.name}.`
+      : `Entering Level ${nextLevel.number} · ${nextLevel.name}`
     : "All available vaults cleared!";
   levelTransition.hidden = false;
   boardFrame.classList.add("is-transitioning");
-  setStatus("LEVEL COMPLETE! Preparing the next vault...", "success");
+  setStatus(currentLevelIndex === 0
+    ? "LEVEL 1 COMPLETE! Preparing the next vault..."
+    : "LEVEL COMPLETE! Preparing the next vault...", "success");
+  updateLevelGuide();
   updateTransitionControls();
   transitionTimerId = window.setTimeout(() => {
     transitionTimerId = 0;
@@ -932,13 +1100,29 @@ function loadLevel(levelIndex) {
   window.clearTimeout(resetTimeoutId);
   window.clearTimeout(transitionTimerId);
   levelTransition.hidden = true;
+  runExpiredOverlay.hidden = true;
   boardFrame.classList.remove("is-transitioning");
   updateLevelHud();
   updateTransitionControls();
+  updateRunHud();
   startNewBoard(previousSequence);
   setStatus(`Level ${getCurrentLevel().number}: ${getCurrentLevel().objective}`, "success");
   boardFrame.classList.add("is-level-entering");
   window.setTimeout(() => boardFrame.classList.remove("is-level-entering"), 700);
+}
+
+function restartLevelOne() {
+  stopLevelOneTimer();
+  levelOneTimeRemainingMs = LEVEL_ONE_TIME_LIMIT_SECONDS * 1000;
+  levelOneTimerStarted = false;
+  runExpired = false;
+  score = 0;
+  runExpiredOverlay.hidden = true;
+  updateRunHud();
+  if (controlMode === "player") {
+    toggleControlMode();
+  }
+  loadLevel(0);
 }
 
 function getTileAtPoint(x, y, width, height) {
@@ -954,9 +1138,10 @@ function getTileAtPoint(x, y, width, height) {
 }
 
 function handleTileClick(index) {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
+  startLevelOneTimer();
   if (keySpawned || keyAvailable || doorIsOpening || doorOpenProgress >= 1) {
     setStatus(keySpawned
       ? "The key appeared in the room. Switch to Player Mode and touch it to collect it."
@@ -986,8 +1171,10 @@ function handleTileClick(index) {
   if (selectedColorSequence.length === targetSequence.length) {
     keySpawned = true;
     activeKeyColorIndex = 0;
+    awardPoints(LEVEL_ONE_SCORE.sequence);
     updateKeyHud();
-    setStatus(`Sequence complete! The ${requiredDoorColor.name} lock is shown on the door. Switch to Player Mode and touch the key to collect it.`, "success");
+    setStatus(`Sequence complete!${levelOnePointsText(LEVEL_ONE_SCORE.sequence)} The door needs a ${requiredDoorColor.name} key. Switch to Player Mode and touch the key to collect it.`, "success");
+    updateLevelGuide();
   } else {
     setStatus(`Correct color ${selectedColorSequence.length} of ${targetSequence.length}. Keep going.`);
   }
@@ -995,13 +1182,14 @@ function handleTileClick(index) {
 }
 
 function handleLockClick() {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
+  startLevelOneTimer();
   if (doorOpenProgress >= 1) {
     setStatus("The vault is open! A new puzzle will begin shortly.", "success");
   } else if (keyAvailable && getActiveKeyColor().name !== requiredDoorColor.name) {
-    setStatus("Wrong Key Color! Try Again", "error");
+    setStatus(`This ${getActiveKeyColor().name} key does not match the ${requiredDoorColor.name} door. Change color and try again.`, "error");
   } else if (keyAvailable || doorIsOpening) {
     setStatus("The key is ready. Click Use Key to try the lock.", "success");
   } else if (keySpawned) {
@@ -1012,9 +1200,10 @@ function handleLockClick() {
 }
 
 function handleKeyClick() {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
+  startLevelOneTimer();
   if (!keyAvailable) {
     if (keySpawned) {
       setStatus(controlMode === "player"
@@ -1029,18 +1218,23 @@ function handleKeyClick() {
     return;
   }
   if (getActiveKeyColor().name !== requiredDoorColor.name) {
-    setStatus("Wrong Key Color! Try Again", "error");
+    setStatus(`This ${getActiveKeyColor().name} key does not match the ${requiredDoorColor.name} door. Change color and try again.`, "error");
     triggerKeyFeedback(player.x, player.y, getActiveKeyColor());
     return;
   }
 
   doorIsOpening = true;
+  awardPoints(LEVEL_ONE_SCORE.unlock);
+  updateLevelGuide();
   updateKeyHud();
-  setStatus("The key turns... the vault is opening!", "success");
+  setStatus(`Correct color! The door is unlocking${levelOnePointsText(LEVEL_ONE_SCORE.unlock) || "."}`, "success");
   const animationStart = performance.now();
   const animationDuration = 1100;
 
   function animateDoor(now) {
+    if (runExpired) {
+      return;
+    }
     doorOpenProgress = Math.min((now - animationStart) / animationDuration, 1);
     drawBoard();
     if (doorOpenProgress < 1) {
@@ -1049,6 +1243,7 @@ function handleKeyClick() {
     }
     doorIsOpening = false;
     updateKeyHud();
+    updateLevelGuide();
     if (!transitionStarted) {
       setStatus("Success! The vault is open. A fresh puzzle is on its way.", "success");
       scheduleDoorClose(2800);
@@ -1138,12 +1333,13 @@ function animateKeyFeedback(timestamp) {
 }
 
 function cycleKeyColor() {
-  if (transitionStarted || !keyAvailable || doorIsOpening || doorOpenProgress >= 1) {
+  if (transitionStarted || runExpired || !keyAvailable || doorIsOpening || doorOpenProgress >= 1) {
     return;
   }
   activeKeyColorIndex = (activeKeyColorIndex + 1) % KEY_COLORS.length;
   const activeColor = getActiveKeyColor();
   updateKeyHud();
+  updateLevelGuide();
   setStatus(`Key color changed to ${activeColor.name}.`, "success");
   triggerKeyFeedback(player.x, player.y, activeColor);
   drawBoard();
@@ -1197,7 +1393,7 @@ function isWithin(point, bounds) {
 }
 
 function onCanvasClick(event) {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
   const point = getPoint(event, canvas);
@@ -1215,9 +1411,10 @@ function onCanvasClick(event) {
 }
 
 function onWorldCanvasClick(event) {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
+  startLevelOneTimer();
   const point = getPoint(event, worldCanvas);
   if (keySpawned && isWithin(point, getWorldKeyBounds(point.width, point.height))) {
     setStatus("Move close to the key to collect it.");
@@ -1245,7 +1442,7 @@ function onCanvasPointerMove(event) {
 }
 
 function onGameKeyDown(event) {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
   const movementKey = event.key.toLowerCase();
@@ -1266,6 +1463,7 @@ function onGameKeyDown(event) {
     if (!isInputFocused &&
       ["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(movementKey)) {
       event.preventDefault();
+      startLevelOneTimer();
       movementKeys.add(movementKey);
       startPlayerAnimation();
       return;
@@ -1307,12 +1505,15 @@ function onGameKeyDown(event) {
 }
 
 function toggleControlMode() {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
   controlMode = controlMode === "puzzle" ? "player" : "puzzle";
   clearMovementInputs();
   const playerMode = controlMode === "player";
+  if (playerMode) {
+    startLevelOneTimer();
+  }
   updateTouchControlsEnabled();
   updateKeyHud();
   if (!playerMode) {
@@ -1349,11 +1550,12 @@ function onCanvasKeyUp(event) {
 }
 
 function onTouchMovementPointerDown(event) {
-  if (controlMode !== "player" || transitionStarted ||
+  if (controlMode !== "player" || transitionStarted || runExpired ||
     (event.pointerType === "mouse" && event.button !== 0)) {
     return;
   }
   event.preventDefault();
+  startLevelOneTimer();
   touchMovementPointers.set(event.pointerId, event.currentTarget.dataset.moveKey);
   startPlayerAnimation();
 }
@@ -1362,7 +1564,14 @@ function onTouchMovementPointerEnd(event) {
   touchMovementPointers.delete(event.pointerId);
 }
 
-newBoardButton.addEventListener("click", () => startNewBoard());
+newBoardButton.addEventListener("click", () => {
+  if (currentLevelIndex === 0) {
+    restartLevelOne();
+  } else {
+    startNewBoard();
+  }
+});
+retryLevelButton.addEventListener("click", restartLevelOne);
 lockButton.addEventListener("click", handleLockClick);
 keyButton.addEventListener("click", handleKeyClick);
 changeKeyColorButton.addEventListener("click", cycleKeyColor);
@@ -1383,6 +1592,9 @@ window.addEventListener("pointercancel", onTouchMovementPointerEnd);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     clearMovementInputs();
+    pauseLevelOneTimer();
+  } else {
+    resumeLevelOneTimer();
   }
 });
 touchMovementButtons.forEach((button) => {
@@ -1404,4 +1616,5 @@ if ("ResizeObserver" in window) {
 
 updateLevelHud();
 updateTouchControlsEnabled();
+updateRunHud();
 startNewBoard();

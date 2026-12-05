@@ -28,6 +28,17 @@
           <p class="game-description">Take a moment, look at the colors, and get ready to crack the vault.</p>
         </div>
 
+        <div class="run-hud" role="group" aria-label="Level 1 timer and score">
+          <div class="run-stat">
+            <span class="eyebrow">Time left</span>
+            <output id="timer-value" aria-label="Time remaining" aria-live="off">02:00</output>
+          </div>
+          <div class="run-stat">
+            <span class="eyebrow">Score</span>
+            <output id="score-value">0</output>
+          </div>
+        </div>
+
         <div class="game-play-area">
           <div class="board-frame">
             <canvas id="game-canvas" aria-label="Color Vault puzzle board. Tap or click a tile to select it. Use the arrow keys and Enter when using a keyboard." tabindex="0">
@@ -43,12 +54,20 @@
               Your browser does not support HTML Canvas.
             </canvas>
           </div>
+          <div id="run-expired-overlay" class="run-expired-overlay" role="alert" aria-labelledby="run-expired-title" aria-describedby="run-expired-message" hidden>
+            <div class="run-expired-card">
+              <p id="run-expired-title" class="level-transition-title">TIME UP</p>
+              <p id="run-expired-message" class="level-transition-message">Your score is saved for this attempt. Try Level 1 again.</p>
+              <button id="retry-level-button" class="new-board-button" type="button">Retry Level 1</button>
+            </div>
+          </div>
         </div>
 
         <div class="target-panel">
           <div class="target-copy">
             <p class="eyebrow">Unlock sequence</p>
             <p id="puzzle-instruction">Match these colors in order to earn the key.</p>
+            <p id="level-guide" class="level-guide" aria-live="polite">Step 1: Select the puzzle tiles in the order shown. A wrong pick resets the sequence.</p>
           </div>
           <div id="target-sequence" class="target-sequence" role="group" aria-label="Target color sequence"></div>
         </div>

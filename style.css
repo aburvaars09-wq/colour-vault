@@ -125,7 +125,39 @@ h1 {
   line-height: 1.6;
 }
 
+.run-hud {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: -12px 0 14px;
+}
+
+.run-stat {
+  min-width: 0;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgba(197, 214, 240, 0.1);
+  border-radius: 12px;
+  background: rgba(15, 20, 29, 0.54);
+}
+
+.run-stat output {
+  color: #f5f4f1;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#timer-value.is-low {
+  color: #ff8290;
+}
+
 .game-play-area {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(200px, 0.85fr);
   gap: 12px;
@@ -207,6 +239,40 @@ h1 {
   font-size: 13px;
 }
 
+.run-expired-overlay[hidden] {
+  display: none;
+}
+
+.run-expired-overlay {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(7, 10, 16, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.run-expired-card {
+  width: min(100%, 340px);
+  padding: 24px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  border: 1px solid rgba(201, 243, 107, 0.46);
+  border-radius: 16px;
+  background: #171d29;
+  box-shadow: 0 0 44px rgba(201, 243, 107, 0.16);
+  text-align: center;
+}
+
+.run-expired-card .level-transition-title,
+.run-expired-card .level-transition-message {
+  margin: 0;
+}
+
 @keyframes vaultTransitionIn {
   from {
     opacity: 0;
@@ -247,11 +313,15 @@ h1 {
   background: rgba(15, 20, 29, 0.54);
 }
 
-.target-copy p:last-child {
+.target-copy p:not(.eyebrow) {
   margin: 5px 0 0;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.4;
+}
+
+.target-copy .level-guide {
+  color: #d7dfed;
 }
 
 .target-sequence {
@@ -617,6 +687,10 @@ h1 {
 
   .game-description {
     max-width: 300px;
+  }
+
+  .run-hud {
+    margin-top: -8px;
   }
 
   .board-frame {
