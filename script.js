@@ -17,7 +17,7 @@ const keyColorSwatch = document.querySelector("#key-color-swatch");
 const changeKeyColorButton = document.querySelector("#change-key-color-button");
 const controlModeButton = document.querySelector("#control-mode-button");
 const controlModeLabel = document.querySelector("#control-mode-label");
-const doorInteractionButton = document.querySelector("#door-interaction-button");
+const playerInteractionButton = document.querySelector("#player-interaction-button");
 const levelIndicator = document.querySelector("#level-indicator");
 const puzzleInstruction = document.querySelector("#puzzle-instruction");
 const levelGuide = document.querySelector("#level-guide");
@@ -113,6 +113,7 @@ const PLAYER_ACCELERATION = 760;
 const MAGNET_ACCELERATION = 680;
 const PLAYER_MAX_SPEED = 220;
 const LEVEL_TIME_LIMIT_SECONDS = 120;
+const TIME_BONUS_POINTS_PER_SECOND = 5;
 const LEVEL_TWO_SWITCH_CHARGE_CAP = 2;
 const LEVEL_SCORE = { sequence: 100, key: 100, switch: 50, unlock: 200 };
 
@@ -212,6 +213,14 @@ function awardPoints(points, objective) {
 
 function pointsText(points) {
   return points > 0 ? ` +${points} points.` : "";
+}
+
+function calculateTimeBonus(remainingMilliseconds) {
+  const boundedMilliseconds = Math.min(
+    LEVEL_TIME_LIMIT_SECONDS * 1000,
+    Math.max(0, remainingMilliseconds)
+  );
+  return Math.floor((boundedMilliseconds * TIME_BONUS_POINTS_PER_SECOND) / 1000);
 }
 
 function updateLevelTimer() {
@@ -361,7 +370,7 @@ function updateTouchControlsEnabled() {
   });
   touchControlHelp.textContent = enabled
     ? currentLevelIndex === 1
-      ? "Hold an arrow to move. Tap a nearby switch or press E to activate it."
+      ? "Hold an arrow to move. Use ACTIVATE SWITCH nearby, or press E."
       : "Hold an arrow button to move. Release it to stop."
     : "Switch to Player Mode to use touch movement.";
   updateWorldCanvasLabel();
@@ -371,7 +380,7 @@ function updateWorldCanvasLabel() {
   const playerMode = controlMode === "player";
   const switchInteractionHint = currentLevelIndex === 1
     ? playerMode
-      ? " Tap a nearby Foundry switch or press E to activate it."
+      ? " Use the ACTIVATE SWITCH button near a Foundry relay, or press E."
       : " Switch to player mode to activate nearby Foundry switches."
     : "";
   worldCanvas.setAttribute(
@@ -382,20 +391,36 @@ function updateWorldCanvasLabel() {
   );
 }
 
-function canAttemptDoorInteraction() {
-  return controlMode === "player" &&
-    playerInitialized &&
-    !transitionStarted &&
-    !runExpired &&
-    !doorIsOpening &&
-    doorOpenProgress < 1 &&
-    isPlayerNearDoorway(playerWorldWidth, playerWorldHeight);
+function getPlayerInteractionTarget() {
+  if (controlMode !== "player" ||
+    !playerInitialized ||
+    transitionStarted ||
+    runExpired ||
+    doorIsOpening ||
+    doorOpenProgress >= 1) {
+    return null;
+  }
+  if (currentLevelIndex === 1) {
+    const nearbySwitch = getNearestSwitchInteraction();
+    if (nearbySwitch && !activatedSwitchIds.has(nearbySwitch.levelSwitch.id)) {
+      return { type: "switch", switchId: nearbySwitch.levelSwitch.id };
+    }
+  }
+  if (isPlayerNearDoorway(playerWorldWidth, playerWorldHeight)) {
+    return { type: "door" };
+  }
+  return null;
 }
 
-function updateDoorInteractionButton() {
-  const shouldShow = canAttemptDoorInteraction();
-  if (doorInteractionButton.hidden === shouldShow) {
-    doorInteractionButton.hidden = !shouldShow;
+function updatePlayerInteractionButton() {
+  const target = getPlayerInteractionTarget();
+  const shouldShow = Boolean(target);
+  if (playerInteractionButton.hidden === shouldShow) {
+    playerInteractionButton.hidden = !shouldShow;
+  }
+  const label = target && target.type === "switch" ? "ACTIVATE SWITCH" : "UNLOCK DOOR";
+  if (shouldShow && playerInteractionButton.textContent.trim() !== label) {
+    playerInteractionButton.textContent = label;
   }
 }
 
@@ -422,7 +447,7 @@ function updateKeyHud() {
     ((!keySpawned && !keyAvailable) || doorIsOpening || doorOpenProgress >= 1);
   changeKeyColorButton.disabled = transitionStarted || runExpired ||
     (!keyAvailable || doorIsOpening || doorOpenProgress >= 1);
-  updateDoorInteractionButton();
+  updatePlayerInteractionButton();
 }
 
 function renderTargetSequence() {
@@ -542,6 +567,23 @@ function activateEnvironmentalSwitch(switchId) {
   drawBoard();
 }
 
+function getNearbySwitchCandidates() {
+  return getLevelSwitches(playerWorldWidth, playerWorldHeight)
+    .map((levelSwitch) => ({
+      levelSwitch,
+      distance: Math.hypot(player.x - levelSwitch.x, player.y - levelSwitch.y)
+    }))
+    .filter((candidate) => candidate.distance <= SWITCH_INTERACTION_RADIUS)
+    .sort((first, second) => first.distance - second.distance);
+}
+
+function getNearestSwitchInteraction() {
+  const nearbySwitches = getNearbySwitchCandidates();
+  return nearbySwitches.find((candidate) =>
+    !activatedSwitchIds.has(candidate.levelSwitch.id)
+  ) || nearbySwitches[0] || null;
+}
+
 function activateNearestSwitch() {
   if (currentLevelIndex !== 1) {
     return;
@@ -550,17 +592,7 @@ function activateNearestSwitch() {
     setStatus("Switch to Player Mode before activating Foundry switches.");
     return;
   }
-  const switches = getLevelSwitches(playerWorldWidth, playerWorldHeight);
-  const nearbySwitches = switches
-    .map((levelSwitch) => ({
-      levelSwitch,
-      distance: Math.hypot(player.x - levelSwitch.x, player.y - levelSwitch.y)
-    }))
-    .sort((first, second) => first.distance - second.distance)
-    .filter((candidate) => candidate.distance <= SWITCH_INTERACTION_RADIUS);
-  const nearest = nearbySwitches.find((candidate) =>
-    !activatedSwitchIds.has(candidate.levelSwitch.id)
-  ) || nearbySwitches[0];
+  const nearest = getNearestSwitchInteraction();
   if (!nearest) {
     setStatus("Move close to a Foundry switch, then press E or tap it.");
     return;
@@ -1162,7 +1194,7 @@ function drawWorld() {
   }
   drawPlayer(bounds.width, bounds.height);
   drawKeyFeedback();
-  updateDoorInteractionButton();
+  updatePlayerInteractionButton();
 }
 
 function startNewBoard(excludedSequence = null) {
@@ -1285,12 +1317,13 @@ function updateTransitionControls() {
 }
 
 function completeCurrentLevel() {
-  if (transitionStarted) {
+  if (transitionStarted || runExpired) {
     return;
   }
   levelComplete = true;
   transitionStarted = true;
   stopLevelTimer();
+  const timeBonus = awardPoints(calculateTimeBonus(levelTimeRemainingMs), "time-bonus");
   clearMovementInputs();
   player.vx = 0;
   player.vy = 0;
@@ -1301,8 +1334,8 @@ function completeCurrentLevel() {
     ? "VICTORY!"
     : `LEVEL ${getCurrentLevel().number} COMPLETE!`;
   levelTransitionMessage.textContent = isFinalVictory
-    ? `Congratulations! You completed all ${LEVELS.length} levels. Final score: ${score}.`
-    : `Great work! You completed Level ${getCurrentLevel().number}. Entering Level ${nextLevel.number} · ${nextLevel.name}.`;
+    ? `Congratulations! You completed all ${LEVELS.length} levels. Final score: ${score}. Level 2 time bonus: +${timeBonus} points.`
+    : `Great work! You completed Level ${getCurrentLevel().number}. Time bonus: +${timeBonus} points. Entering Level ${nextLevel.number} · ${nextLevel.name}.`;
   levelTransition.classList.toggle("is-victory", isFinalVictory);
   playAgainButton.hidden = !isFinalVictory;
   playAgainButton.disabled = !isFinalVictory;
@@ -1314,7 +1347,7 @@ function completeCurrentLevel() {
   boardFrame.classList.add("is-transitioning");
   setStatus(isFinalVictory
     ? `VICTORY! You completed all ${LEVELS.length} levels. Final score: ${score}.`
-    : `LEVEL ${getCurrentLevel().number} COMPLETE! Preparing the next vault...`,
+    : `LEVEL ${getCurrentLevel().number} COMPLETE! Time bonus: +${timeBonus} points. Preparing the next vault...`,
   "success");
   updateLevelGuide();
   updateTransitionControls();
@@ -1737,6 +1770,21 @@ function onCanvasPointerMove(event) {
   }
 }
 
+function handlePlayerInteraction() {
+  const target = getPlayerInteractionTarget();
+  if (target && target.type === "switch") {
+    activateEnvironmentalSwitch(target.switchId);
+  } else if (target && target.type === "door") {
+    handleKeyClick();
+  } else if (controlMode === "player" &&
+    playerInitialized &&
+    isPlayerNearDoorway(playerWorldWidth, playerWorldHeight)) {
+    handleKeyClick();
+  } else if (currentLevelIndex === 1) {
+    activateNearestSwitch();
+  }
+}
+
 function onGameKeyDown(event) {
   if (transitionStarted || runExpired) {
     return;
@@ -1764,11 +1812,7 @@ function onGameKeyDown(event) {
     }
     event.preventDefault();
     if (!event.repeat) {
-      if (nearDoor) {
-        handleKeyClick();
-      } else {
-        activateNearestSwitch();
-      }
+      handlePlayerInteraction();
     }
     return;
   }
@@ -1872,6 +1916,10 @@ function onTouchMovementPointerEnd(event) {
   touchMovementPointers.delete(event.pointerId);
 }
 
+function preventGameplaySelection(event) {
+  event.preventDefault();
+}
+
 newBoardButton.addEventListener("click", () => {
   if (currentLevelIndex === 0) {
     restartCurrentLevel();
@@ -1883,13 +1931,12 @@ retryLevelButton.addEventListener("click", restartCurrentLevel);
 playAgainButton.addEventListener("click", restartEntireGame);
 lockButton.addEventListener("click", handleLockClick);
 keyButton.addEventListener("click", handleKeyClick);
-doorInteractionButton.addEventListener("click", () => {
-  if (!canAttemptDoorInteraction()) {
-    updateDoorInteractionButton();
-    setStatus("Move close to the vault door to interact.");
+playerInteractionButton.addEventListener("click", () => {
+  if (!getPlayerInteractionTarget()) {
+    updatePlayerInteractionButton();
     return;
   }
-  handleKeyClick();
+  handlePlayerInteraction();
 });
 changeKeyColorButton.addEventListener("click", cycleKeyColor);
 controlModeButton.addEventListener("click", toggleControlMode);
@@ -1906,6 +1953,13 @@ window.addEventListener("keyup", onCanvasKeyUp);
 window.addEventListener("blur", clearMovementInputs);
 window.addEventListener("pointerup", onTouchMovementPointerEnd);
 window.addEventListener("pointercancel", onTouchMovementPointerEnd);
+[
+  gamePlayArea,
+  touchControls
+].forEach((element) => {
+  element.addEventListener("selectstart", preventGameplaySelection);
+  element.addEventListener("contextmenu", preventGameplaySelection);
+});
 gamePlayArea.addEventListener("wheel", (event) => {
   event.preventDefault();
 }, { passive: false });
