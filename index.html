@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#10131d">
     <meta name="description" content="A colorful puzzle game about finding your way into the vault.">
     <title>Color Vault</title>
@@ -58,6 +58,9 @@
             <canvas id="world-canvas" aria-label="Vault room. Move with the arrow keys, WASD, or touch controls. Approach the key to collect it and the door to unlock it." tabindex="0">
               Your browser does not support HTML Canvas.
             </canvas>
+            <button id="door-interaction-button" class="scene-action-button door-interaction-button" type="button" hidden>
+              Unlock door
+            </button>
           </div>
           <div id="run-expired-overlay" class="run-expired-overlay" role="alert" aria-labelledby="run-expired-title" aria-describedby="run-expired-message" hidden>
             <div class="run-expired-card">

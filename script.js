@@ -17,6 +17,7 @@ const keyColorSwatch = document.querySelector("#key-color-swatch");
 const changeKeyColorButton = document.querySelector("#change-key-color-button");
 const controlModeButton = document.querySelector("#control-mode-button");
 const controlModeLabel = document.querySelector("#control-mode-label");
+const doorInteractionButton = document.querySelector("#door-interaction-button");
 const levelIndicator = document.querySelector("#level-indicator");
 const puzzleInstruction = document.querySelector("#puzzle-instruction");
 const levelGuide = document.querySelector("#level-guide");
@@ -25,6 +26,7 @@ const timerValue = document.querySelector("#timer-value");
 const scoreValue = document.querySelector("#score-value");
 const switchResourceHud = document.querySelector("#switch-resource-hud");
 const switchChargeValue = document.querySelector("#switch-charge-value");
+const gamePlayArea = document.querySelector(".game-play-area");
 const boardFrame = document.querySelector(".board-frame");
 const levelTransition = document.querySelector("#level-transition");
 const levelTransitionTitle = levelTransition.querySelector(".level-transition-title");
@@ -380,6 +382,26 @@ function updateWorldCanvasLabel() {
   );
 }
 
+function canUseDoorInteraction() {
+  return controlMode === "player" &&
+    playerInitialized &&
+    !transitionStarted &&
+    !runExpired &&
+    !doorIsOpening &&
+    doorOpenProgress < 1 &&
+    keyAvailable &&
+    (currentLevelIndex !== 1 || areAllLevelSwitchesActive()) &&
+    getActiveKeyColor().name === requiredDoorColor.name &&
+    isPlayerNearDoorway(playerWorldWidth, playerWorldHeight);
+}
+
+function updateDoorInteractionButton() {
+  const shouldShow = canUseDoorInteraction();
+  if (doorInteractionButton.hidden === shouldShow) {
+    doorInteractionButton.hidden = !shouldShow;
+  }
+}
+
 function updateKeyHud() {
   const activeColor = getActiveKeyColor();
   keyHud.hidden = !keyAvailable;
@@ -403,6 +425,7 @@ function updateKeyHud() {
     ((!keySpawned && !keyAvailable) || doorIsOpening || doorOpenProgress >= 1);
   changeKeyColorButton.disabled = transitionStarted || runExpired ||
     (!keyAvailable || doorIsOpening || doorOpenProgress >= 1);
+  updateDoorInteractionButton();
 }
 
 function renderTargetSequence() {
@@ -1021,7 +1044,7 @@ function animatePlayer(timestamp) {
     : 1 / 60;
   lastPlayerFrameTime = timestamp;
   const shouldContinue = updatePlayerPhysics(deltaTime, playerWorldWidth, playerWorldHeight);
-  drawBoard();
+  drawWorld();
 
   if (shouldContinue) {
     playerAnimationFrameId = window.requestAnimationFrame(animatePlayer);
@@ -1142,6 +1165,7 @@ function drawWorld() {
   }
   drawPlayer(bounds.width, bounds.height);
   drawKeyFeedback();
+  updateDoorInteractionButton();
 }
 
 function startNewBoard(excludedSequence = null) {
@@ -1152,6 +1176,13 @@ function startNewBoard(excludedSequence = null) {
   const bounds = worldCanvas.getBoundingClientRect();
   const keepDoorOpen = doorOpenProgress >= 1 &&
     isPlayerInsideDoorway(bounds.width, bounds.height);
+  if (currentLevelIndex === 1 && !keepDoorOpen) {
+    player = { x: 0, y: 0, vx: 0, vy: 0 };
+    playerInitialized = false;
+    playerWorldWidth = 0;
+    playerWorldHeight = 0;
+    playerNearDoorway = false;
+  }
   window.clearTimeout(resetTimeoutId);
   window.clearTimeout(errorTimeoutId);
   window.cancelAnimationFrame(animationFrameId);
@@ -1279,6 +1310,10 @@ function completeCurrentLevel() {
   playAgainButton.hidden = !isFinalVictory;
   playAgainButton.disabled = !isFinalVictory;
   levelTransition.hidden = false;
+  levelTransition.scrollIntoView({ block: "center" });
+  if (isFinalVictory) {
+    playAgainButton.focus();
+  }
   boardFrame.classList.add("is-transitioning");
   setStatus(isFinalVictory
     ? `VICTORY! You completed all ${LEVELS.length} levels. Final score: ${score}.`
@@ -1495,7 +1530,7 @@ function handleKeyClick() {
       return;
     }
     doorOpenProgress = Math.min((now - animationStart) / animationDuration, 1);
-    drawBoard();
+    drawWorld();
     if (doorOpenProgress < 1) {
       animationFrameId = window.requestAnimationFrame(animateDoor);
       return;
@@ -1584,10 +1619,10 @@ function animateKeyFeedback(timestamp) {
   if (!keyFeedback || timestamp - keyFeedback.startedAt >= KEY_FEEDBACK_DURATION) {
     keyFeedback = null;
     keyFeedbackFrameId = 0;
-    drawBoard();
+    drawWorld();
     return;
   }
-  drawBoard();
+  drawWorld();
   keyFeedbackFrameId = window.requestAnimationFrame(animateKeyFeedback);
 }
 
@@ -1723,10 +1758,20 @@ function onGameKeyDown(event) {
     return;
   }
 
-  if (movementKey === "e" && currentLevelIndex === 1 && !isInputFocused) {
+  if (movementKey === "e" && !isInputFocused) {
+    const nearDoor = controlMode === "player" &&
+      playerInitialized &&
+      isPlayerNearDoorway(playerWorldWidth, playerWorldHeight);
+    if (!nearDoor && currentLevelIndex !== 1) {
+      return;
+    }
     event.preventDefault();
     if (!event.repeat) {
-      activateNearestSwitch();
+      if (nearDoor) {
+        handleKeyClick();
+      } else {
+        activateNearestSwitch();
+      }
     }
     return;
   }
@@ -1807,7 +1852,7 @@ function updateMagnetStrength() {
   magnetStrength = Number(magnetStrengthSlider.value) / 100;
   magnetStrengthValue.value = `${magnetStrengthSlider.value}%`;
   magnetStrengthValue.textContent = `${magnetStrengthSlider.value}%`;
-  drawBoard();
+  drawWorld();
   startPlayerAnimation();
 }
 
@@ -1841,6 +1886,14 @@ retryLevelButton.addEventListener("click", restartCurrentLevel);
 playAgainButton.addEventListener("click", restartEntireGame);
 lockButton.addEventListener("click", handleLockClick);
 keyButton.addEventListener("click", handleKeyClick);
+doorInteractionButton.addEventListener("click", () => {
+  if (!canUseDoorInteraction()) {
+    updateDoorInteractionButton();
+    setStatus("Move close to the matching-color vault door to interact.");
+    return;
+  }
+  handleKeyClick();
+});
 changeKeyColorButton.addEventListener("click", cycleKeyColor);
 controlModeButton.addEventListener("click", toggleControlMode);
 magnetStrengthSlider.addEventListener("input", updateMagnetStrength);
@@ -1856,6 +1909,9 @@ window.addEventListener("keyup", onCanvasKeyUp);
 window.addEventListener("blur", clearMovementInputs);
 window.addEventListener("pointerup", onTouchMovementPointerEnd);
 window.addEventListener("pointercancel", onTouchMovementPointerEnd);
+gamePlayArea.addEventListener("wheel", (event) => {
+  event.preventDefault();
+}, { passive: false });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     clearMovementInputs();
