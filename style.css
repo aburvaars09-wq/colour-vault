@@ -1,0 +1,252 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+  font-family: "DM Sans", sans-serif;
+  background: #10131d;
+  color: #f5f4f1;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --muted: #9a9daf;
+  --accent: #c9f36b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(86, 74, 139, 0.16), transparent 49%),
+    #10131d;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+.game-shell {
+  width: min(100% - 48px, 960px);
+  min-height: 100vh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.game-header,
+.game-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.game-header {
+  min-height: 86px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: #f5f4f1;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #171b20;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.game-card {
+  width: min(100%, 720px);
+  margin: auto;
+  padding: clamp(24px, 5vw, 48px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
+  background: rgba(26, 29, 42, 0.88);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.28);
+}
+
+.game-intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 30px;
+}
+
+h1 {
+  margin: 11px 0 0;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(30px, 5vw, 42px);
+  font-weight: 600;
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+}
+
+.mobile-break {
+  display: none;
+}
+
+.game-description {
+  max-width: 215px;
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.board-frame {
+  overflow: hidden;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  background: #141722;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(250px, 43vw, 360px);
+}
+
+.game-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 21px;
+}
+
+.game-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.new-board-button {
+  min-height: 42px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #171b20;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.new-board-button:hover {
+  background: #d7ff82;
+  transform: translateY(-1px);
+}
+
+.new-board-button:focus-visible,
+.brand:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.new-board-button span {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.game-footer {
+  min-height: 72px;
+  color: #737789;
+  font-size: 11px;
+}
+
+.game-footer span:first-child {
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+@media (max-width: 600px) {
+  .game-shell {
+    width: min(100% - 32px, 460px);
+  }
+
+  .game-header {
+    min-height: 72px;
+  }
+
+  .game-header > .eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+
+  .game-card {
+    padding: 26px 20px 20px;
+    border-radius: 18px;
+  }
+
+  .game-intro {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .mobile-break {
+    display: initial;
+  }
+
+  .game-description {
+    max-width: 300px;
+  }
+
+  .board-frame {
+    padding: 9px;
+  }
+
+  #game-canvas {
+    height: clamp(230px, 70vw, 310px);
+  }
+
+  .game-footer {
+    min-height: 60px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

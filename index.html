@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10131d">
+    <meta name="description" content="A colorful puzzle game about finding your way into the vault.">
+    <title>Color Vault</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <a class="brand" href="./" aria-label="Color Vault home">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span>Color Vault</span>
+        </a>
+        <p class="eyebrow">A little puzzle in color</p>
+      </header>
+
+      <section class="game-card" aria-labelledby="game-title">
+        <div class="game-intro">
+          <div>
+            <p class="eyebrow">The vault is waiting</p>
+            <h1 id="game-title">Find the right<br class="mobile-break"> combination.</h1>
+          </div>
+          <p class="game-description">Take a moment, look at the colors, and get ready to crack the vault.</p>
+        </div>
+
+        <div class="board-frame">
+          <canvas id="game-canvas" aria-label="Color Vault puzzle board">
+            Your browser does not support HTML Canvas.
+          </canvas>
+        </div>
+
+        <div class="game-controls">
+          <p id="game-status" class="game-status" role="status" aria-live="polite">
+            Your puzzle board is ready.
+          </p>
+          <button id="new-board-button" class="new-board-button" type="button">
+            <span aria-hidden="true">↻</span>
+            New board
+          </button>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <span>COLOR VAULT</span>
+        <span>Stay curious. Find the pattern.</span>
+      </footer>
+    </main>
+  </body>
+</html>
