@@ -29,7 +29,7 @@
         </div>
 
         <div class="board-frame">
-          <canvas id="game-canvas" aria-label="Color Vault puzzle board. Use the arrow keys to choose a tile and Enter to select it." tabindex="0">
+          <canvas id="game-canvas" aria-label="Color Vault puzzle board. Tap or click a tile to select it. Use the arrow keys and Enter when using a keyboard." tabindex="0">
             Your browser does not support HTML Canvas.
           </canvas>
         </div>
@@ -52,6 +52,24 @@
               Switch to player mode
             </button>
           </div>
+          <div id="touch-controls" class="touch-controls" role="group" aria-label="Touch player movement controls" aria-disabled="true">
+            <p class="touch-control-title">Touch movement</p>
+            <div class="touch-dpad">
+              <button class="touch-move-button" type="button" data-move-key="arrowup" aria-label="Move player up" disabled>
+                <span aria-hidden="true">↑</span>
+              </button>
+              <button class="touch-move-button" type="button" data-move-key="arrowleft" aria-label="Move player left" disabled>
+                <span aria-hidden="true">←</span>
+              </button>
+              <button class="touch-move-button" type="button" data-move-key="arrowdown" aria-label="Move player down" disabled>
+                <span aria-hidden="true">↓</span>
+              </button>
+              <button class="touch-move-button" type="button" data-move-key="arrowright" aria-label="Move player right" disabled>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+            <p id="touch-control-help" class="touch-control-help">Switch to Player Mode, then hold an arrow to move.</p>
+          </div>
           <label class="magnet-control" for="magnet-strength-slider">
             <span class="magnet-heading">
               <span>Magnet strength</span>
@@ -60,6 +78,18 @@
             <input id="magnet-strength-slider" type="range" min="0" max="100" step="1" value="50">
             <span id="magnet-help" class="magnet-help">Player controls: Arrow Keys or WASD. Stay near marked plates to feel their pull.</span>
           </label>
+          <div id="key-hud" class="key-hud" hidden aria-live="polite">
+            <div class="key-hud-readout">
+              <span class="eyebrow">Key color</span>
+              <span class="key-color-value">
+                <span id="key-color-swatch" class="key-color-swatch" aria-hidden="true"></span>
+                <span id="key-color-name">Red</span>
+              </span>
+            </div>
+            <button id="change-key-color-button" class="scene-action-button" type="button" disabled>
+              Change color <span class="key-color-shortcut">(C)</span>
+            </button>
+          </div>
         </div>
 
         <div class="game-controls">
@@ -71,7 +101,8 @@
               <span aria-hidden="true">▣</span> Lock
             </button>
             <button id="key-button" class="scene-action-button" type="button" aria-label="Use the key" disabled>
-              <span aria-hidden="true">⚿</span> Use key
+              <span aria-hidden="true">⚿</span>
+              <span id="key-button-label">Use key</span>
             </button>
             <button id="new-board-button" class="new-board-button" type="button">
               <span aria-hidden="true">↻</span>

@@ -18,9 +18,11 @@
 }
 
 body {
-  min-width: 320px;
+  min-width: 0;
   min-height: 100vh;
   margin: 0;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
   background:
     radial-gradient(ellipse at 50% 43%, rgba(93, 113, 155, 0.2), transparent 48%),
     radial-gradient(ellipse at 12% 78%, rgba(81, 197, 190, 0.07), transparent 32%),
@@ -138,6 +140,9 @@ h1 {
   height: clamp(250px, 43vw, 360px);
   cursor: pointer;
   outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #game-canvas:focus-visible {
@@ -203,6 +208,127 @@ h1 {
   color: #e5e8ef;
   font-size: 13px;
   font-weight: 600;
+}
+
+.key-hud {
+  min-width: 0;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.key-hud[hidden] {
+  display: none;
+}
+
+.key-hud-readout {
+  display: grid;
+  gap: 5px;
+  color: #e5e8ef;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.key-color-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-transform: capitalize;
+}
+
+.key-color-swatch {
+  width: 13px;
+  height: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  box-shadow: 0 0 10px currentColor;
+  transition: background-color 240ms ease, box-shadow 240ms ease;
+}
+
+.key-color-shortcut {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.touch-controls {
+  display: none;
+}
+
+.touch-controls[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.touch-control-title,
+.touch-control-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.touch-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  grid-template-rows: repeat(2, 56px);
+  gap: 8px;
+}
+
+.touch-move-button {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(197, 214, 240, 0.22);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(85, 199, 193, 0.2), rgba(36, 54, 68, 0.78));
+  color: #f5f4f1;
+  cursor: pointer;
+  font-size: 25px;
+  line-height: 1;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-move-button[data-move-key="arrowup"] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.touch-move-button[data-move-key="arrowleft"] {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.touch-move-button[data-move-key="arrowdown"] {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.touch-move-button[data-move-key="arrowright"] {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.touch-move-button:active:not(:disabled) {
+  transform: scale(0.94);
+  border-color: rgba(85, 199, 193, 0.85);
+  background: rgba(85, 199, 193, 0.34);
+}
+
+.touch-move-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.touch-move-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
 }
 
 .magnet-control {
@@ -288,6 +414,7 @@ h1 {
   font-size: 12px;
   font-weight: 600;
   transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease, opacity 140ms ease;
+  touch-action: manipulation;
 }
 
 .scene-action-button:hover:not(:disabled) {
@@ -299,6 +426,20 @@ h1 {
 .scene-action-button:disabled {
   cursor: not-allowed;
   opacity: 0.42;
+}
+
+#key-button {
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+#key-button:not(:disabled) {
+  border-color: rgba(201, 243, 107, 0.58);
+  background: rgba(201, 243, 107, 0.12);
+  color: #d7ff82;
+}
+
+#key-button:hover:not(:disabled) {
+  background: rgba(201, 243, 107, 0.2);
 }
 
 .scene-action-button:focus-visible {
@@ -415,7 +556,11 @@ h1 {
   }
 
   .player-mode-control .scene-action-button {
-    min-height: 38px;
+    min-height: 48px;
+  }
+
+  .key-hud {
+    justify-content: flex-start;
   }
 
   .game-controls {
@@ -429,6 +574,11 @@ h1 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .game-actions .scene-action-button,
+  .new-board-button {
+    min-height: 48px;
+  }
+
   .scene-action-button,
   .new-board-button {
     min-width: 0;
@@ -437,12 +587,52 @@ h1 {
   }
 
   #game-canvas {
-    height: clamp(230px, 70vw, 310px);
+    height: clamp(292px, 85vw, 340px);
   }
 
   .game-footer {
     min-height: 60px;
     font-size: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .game-shell {
+    width: calc(100% - 12px);
+  }
+
+  .game-card {
+    padding: 24px 8px 16px;
+  }
+
+  .board-frame {
+    padding: 2px;
+  }
+
+  #game-canvas {
+    height: 292px;
+  }
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .touch-controls {
+    grid-column: 1 / -1;
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    padding: 2px 0;
+    touch-action: none;
+  }
+
+  .key-hud .scene-action-button {
+    min-height: 48px;
+    touch-action: manipulation;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 500px) {
+  #game-canvas {
+    height: 292px;
   }
 }
 

@@ -7,16 +7,41 @@ const newBoardButton = document.querySelector("#new-board-button");
 const targetSequenceElement = document.querySelector("#target-sequence");
 const lockButton = document.querySelector("#lock-button");
 const keyButton = document.querySelector("#key-button");
+const keyButtonLabel = document.querySelector("#key-button-label");
+const keyHud = document.querySelector("#key-hud");
+const keyColorName = document.querySelector("#key-color-name");
+const keyColorSwatch = document.querySelector("#key-color-swatch");
+const changeKeyColorButton = document.querySelector("#change-key-color-button");
 const controlModeButton = document.querySelector("#control-mode-button");
 const controlModeLabel = document.querySelector("#control-mode-label");
+const touchControls = document.querySelector("#touch-controls");
+const touchControlHelp = document.querySelector("#touch-control-help");
+const touchMovementButtons = Array.from(document.querySelectorAll(".touch-move-button"));
 const magnetStrengthSlider = document.querySelector("#magnet-strength-slider");
 const magnetStrengthValue = document.querySelector("#magnet-strength-value");
 
 const BOARD_SIZE = 5;
 const COLORS = ["#c9f36b", "#f2a65a", "#8c7cf0", "#55c7c1", "#ef7187"];
 const COLOR_NAMES = ["lime", "orange", "violet", "teal", "pink"];
+const KEY_COLORS = [
+  { name: "red", hex: "#ef5260" },
+  { name: "blue", hex: "#5da9ff" },
+  { name: "green", hex: "#63d58a" },
+  { name: "yellow", hex: "#ffd166" }
+];
+const DOOR_COLOR_BY_SEQUENCE_COLOR = {
+  lime: "green",
+  orange: "yellow",
+  red: "red",
+  violet: "blue",
+  teal: "yellow",
+  pink: "red"
+};
 const CELL_GAP = 12;
 const PLAYER_RADIUS = 11;
+const KEY_PICKUP_RADIUS = 13;
+const WORLD_KEY_SCALE = 0.68;
+const KEY_FEEDBACK_DURATION = 520;
 const MAGNET_RANGE = 120;
 const PLAYER_ACCELERATION = 760;
 const MAGNET_ACCELERATION = 680;
@@ -32,7 +57,12 @@ let errorTileIndex = -1;
 let errorTimeoutId = 0;
 let resetTimeoutId = 0;
 let animationFrameId = 0;
+let keyFeedbackFrameId = 0;
+let keySpawned = false;
 let keyAvailable = false;
+let activeKeyColorIndex = 0;
+let requiredDoorColor = KEY_COLORS[0];
+let keyFeedback = null;
 let doorOpenProgress = 0;
 let doorIsOpening = false;
 let levelComplete = false;
@@ -45,6 +75,9 @@ let playerCanvasHeight = 0;
 let playerAnimationFrameId = 0;
 let lastPlayerFrameTime = 0;
 const movementKeys = new Set();
+const touchMovementPointers = new Map();
+let lastTileClickIndex = -1;
+let lastTileClickTime = 0;
 
 function roundedRect(x, y, width, height, radius) {
   context.beginPath();
@@ -63,6 +96,84 @@ function shuffle(items) {
 function setStatus(message, state = "") {
   statusMessage.textContent = message;
   statusMessage.dataset.state = state;
+}
+
+function getKeyColor(name) {
+  const keyColor = KEY_COLORS.find((color) => color.name === name);
+  if (!keyColor) {
+    throw new Error(`Unknown key color: ${name}`);
+  }
+  return keyColor;
+}
+
+function getRequiredDoorColor(sequenceColor) {
+  const sequenceColorName = COLOR_NAMES[COLORS.indexOf(sequenceColor)];
+  const keyColorName = DOOR_COLOR_BY_SEQUENCE_COLOR[sequenceColorName];
+  if (!keyColorName) {
+    throw new Error(`No door color mapping for sequence color: ${sequenceColorName}`);
+  }
+  return getKeyColor(keyColorName);
+}
+
+function getActiveKeyColor() {
+  return KEY_COLORS[activeKeyColorIndex];
+}
+
+function isMovementKeyPressed(...keys) {
+  for (const key of keys) {
+    if (movementKeys.has(key)) {
+      return true;
+    }
+    for (const pointerKey of touchMovementPointers.values()) {
+      if (pointerKey === key) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hasMovementInput() {
+  return movementKeys.size > 0 || touchMovementPointers.size > 0;
+}
+
+function clearMovementInputs() {
+  movementKeys.clear();
+  touchMovementPointers.clear();
+}
+
+function updateTouchControlsEnabled() {
+  const enabled = controlMode === "player";
+  touchControls.setAttribute("aria-disabled", String(!enabled));
+  touchMovementButtons.forEach((button) => {
+    button.disabled = !enabled;
+  });
+  touchControlHelp.textContent = enabled
+    ? "Hold an arrow button to move. Release it to stop."
+    : "Switch to Player Mode to use touch movement.";
+}
+
+function updateKeyHud() {
+  const activeColor = getActiveKeyColor();
+  keyHud.hidden = !keyAvailable;
+  keyColorName.textContent = activeColor.name;
+  keyColorSwatch.style.backgroundColor = activeColor.hex;
+  keyColorSwatch.style.color = activeColor.hex;
+  const buttonLabel = keyAvailable
+    ? `Use ${activeColor.name} key`
+    : keySpawned
+      ? controlMode === "player"
+        ? "Collect the key"
+        : "Switch to Player Mode to collect the key"
+      : "Use key";
+  keyButtonLabel.textContent = keyAvailable
+    ? `Use ${activeColor.name} key`
+    : keySpawned
+      ? "Collect key"
+      : "Use key";
+  keyButton.setAttribute("aria-label", buttonLabel);
+  keyButton.disabled = (!keySpawned && !keyAvailable) || doorIsOpening || doorOpenProgress >= 1;
+  changeKeyColorButton.disabled = !keyAvailable || doorIsOpening || doorOpenProgress >= 1;
 }
 
 function renderTargetSequence() {
@@ -162,6 +273,10 @@ function drawPlayer(width, height) {
   roundedRect(player.x + 4, player.y + 2, 4, 5, 2);
   context.fill();
   context.restore();
+
+  if (keyAvailable) {
+    drawKey(player.x + 7, player.y - 15, 0.3, getActiveKeyColor().hex);
+  }
 }
 
 function drawKey(x, y, scale, color) {
@@ -292,11 +407,25 @@ function drawVaultRoom(width, height) {
   context.beginPath();
   context.arc(lockX, lockY + 4, 2, 0, Math.PI * 2);
   context.fill();
-  context.restore();
 
-  if (keyAvailable) {
-    drawKey(width - 48, height * 0.28, 0.68, "#f2c56b");
-  }
+  const lockLabelY = doorY + 14;
+  const lockLabelHeight = 36;
+  context.fillStyle = "rgba(12, 17, 25, 0.86)";
+  roundedRect(doorX + 6, lockLabelY, doorWidth - 12, lockLabelHeight, 5);
+  context.fill();
+  context.fillStyle = "rgba(229, 232, 239, 0.8)";
+  context.font = `700 ${Math.max(6, Math.min(8, doorWidth * 0.085))}px "DM Sans", sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("LOCK", doorX + doorWidth * 0.5, lockLabelY + 8);
+  context.fillStyle = requiredDoorColor.hex;
+  context.beginPath();
+  context.arc(doorX + doorWidth * 0.5, lockLabelY + 19, 3.2, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#ffffff";
+  context.font = `700 ${Math.max(6, Math.min(8, doorWidth * 0.085))}px "DM Sans", sans-serif`;
+  context.fillText(requiredDoorColor.name.toUpperCase(), doorX + doorWidth * 0.5, lockLabelY + 29);
+  context.restore();
 
   context.fillStyle = "rgba(12, 17, 25, 0.44)";
   context.fillRect(0, height - 5, width, 5);
@@ -315,14 +444,16 @@ function createTargetSequence() {
 }
 
 function getBoardLayout(width, height) {
+  const shortestSide = Math.min(width, height);
+  const cellGap = shortestSide < 360 ? 6 : width < 430 ? 8 : CELL_GAP;
   const cellSize = Math.min(
-    (width - CELL_GAP * (BOARD_SIZE - 1) - 24) / BOARD_SIZE,
-    (height - CELL_GAP * (BOARD_SIZE - 1) - 24) / BOARD_SIZE
+    (width - cellGap * (BOARD_SIZE - 1) - 24) / BOARD_SIZE,
+    (height - cellGap * (BOARD_SIZE - 1) - 24) / BOARD_SIZE
   );
-  const gridWidth = cellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1);
+  const gridWidth = cellSize * BOARD_SIZE + cellGap * (BOARD_SIZE - 1);
   const startX = (width - gridWidth) / 2;
   const startY = (height - gridWidth) / 2;
-  return { cellSize, gridWidth, startX, startY };
+  return { cellSize, cellGap, gridWidth, startX, startY };
 }
 
 function keepPlayerInBounds(width, height) {
@@ -342,6 +473,29 @@ function keepPlayerInBounds(width, height) {
   playerCanvasHeight = height;
 }
 
+function getWorldKeyCenter(width, height) {
+  return {
+    x: width - 48 + 12 * WORLD_KEY_SCALE,
+    y: height * 0.28 + 10 * WORLD_KEY_SCALE
+  };
+}
+
+function tryCollectWorldKey(width, height) {
+  if (!keySpawned || keyAvailable) {
+    return;
+  }
+  const keyCenter = getWorldKeyCenter(width, height);
+  if (Math.hypot(player.x - keyCenter.x, player.y - keyCenter.y) > PLAYER_RADIUS + KEY_PICKUP_RADIUS) {
+    return;
+  }
+
+  keySpawned = false;
+  keyAvailable = true;
+  updateKeyHud();
+  setStatus(`Key collected! Active color: ${getActiveKeyColor().name}. Press C or use Change Color.`, "success");
+  triggerKeyFeedback(player.x, player.y, getActiveKeyColor());
+}
+
 function updatePlayerPhysics(deltaTime, width, height) {
   if (controlMode !== "player") {
     player.vx = 0;
@@ -349,10 +503,10 @@ function updatePlayerPhysics(deltaTime, width, height) {
     return false;
   }
 
-  const horizontal = Number(movementKeys.has("arrowright") || movementKeys.has("d")) -
-    Number(movementKeys.has("arrowleft") || movementKeys.has("a"));
-  const vertical = Number(movementKeys.has("arrowdown") || movementKeys.has("s")) -
-    Number(movementKeys.has("arrowup") || movementKeys.has("w"));
+  const horizontal = Number(isMovementKeyPressed("arrowright", "d")) -
+    Number(isMovementKeyPressed("arrowleft", "a"));
+  const vertical = Number(isMovementKeyPressed("arrowdown", "s")) -
+    Number(isMovementKeyPressed("arrowup", "w"));
   const inputLength = Math.hypot(horizontal, vertical);
   const directionX = inputLength ? horizontal / inputLength : 0;
   const directionY = inputLength ? vertical / inputLength : 0;
@@ -375,16 +529,15 @@ function updatePlayerPhysics(deltaTime, width, height) {
     player.vy = (player.vy / speed) * PLAYER_MAX_SPEED;
   }
 
-  const doorway = getDoorwayBounds(width, height);
-  const doorBlocksPlayer = doorOpenProgress < 1;
+  const doorPanel = getDoorPanelCollisionBounds(width, height);
   const nextX = player.x + player.vx * deltaTime;
-  if (!doorBlocksPlayer || !circleIntersectsRectangle(nextX, player.y, PLAYER_RADIUS, doorway)) {
+  if (!doorPanel || !circleIntersectsRectangle(nextX, player.y, PLAYER_RADIUS, doorPanel)) {
     player.x = nextX;
   } else {
     player.vx = 0;
   }
   const nextY = player.y + player.vy * deltaTime;
-  if (!doorBlocksPlayer || !circleIntersectsRectangle(player.x, nextY, PLAYER_RADIUS, doorway)) {
+  if (!doorPanel || !circleIntersectsRectangle(player.x, nextY, PLAYER_RADIUS, doorPanel)) {
     player.y = nextY;
   } else {
     player.vy = 0;
@@ -398,7 +551,9 @@ function updatePlayerPhysics(deltaTime, width, height) {
     player.vy = 0;
   }
 
-  if (doorOpenProgress >= 1 && !levelComplete && isPlayerInsideDoorway(width, height, false)) {
+  tryCollectWorldKey(width, height);
+
+  if (doorOpenProgress > 0 && !levelComplete && isPlayerInsideDoorway(width, height, false)) {
     levelComplete = true;
     setStatus("You passed through the vault door! Level complete.", "success");
     scheduleDoorClose(2800);
@@ -406,7 +561,7 @@ function updatePlayerPhysics(deltaTime, width, height) {
 
   const remainingSpeed = Math.hypot(player.vx, player.vy);
   const attractionActive = magnetStrength > 0 && nearest && nearest.distance > 2;
-  if (!movementKeys.size && remainingSpeed < 0.5 && !attractionActive) {
+  if (!hasMovementInput() && remainingSpeed < 0.5 && !attractionActive) {
     player.vx = 0;
     player.vy = 0;
     return false;
@@ -458,7 +613,7 @@ function drawBoard() {
   drawVaultRoom(bounds.width, bounds.height);
   drawMagneticSurfaces(bounds.width, bounds.height);
 
-  const { cellSize, gridWidth, startX, startY } = getBoardLayout(bounds.width, bounds.height);
+  const { cellSize, cellGap, gridWidth, startX, startY } = getBoardLayout(bounds.width, bounds.height);
 
   context.save();
   context.shadowColor = "rgba(7, 11, 18, 0.62)";
@@ -472,8 +627,8 @@ function drawBoard() {
   board.forEach((color, index) => {
     const column = index % BOARD_SIZE;
     const row = Math.floor(index / BOARD_SIZE);
-    const x = startX + column * (cellSize + CELL_GAP);
-    const y = startY + row * (cellSize + CELL_GAP);
+    const x = startX + column * (cellSize + cellGap);
+    const y = startY + row * (cellSize + cellGap);
     const isSelected = selectedTileIndices.includes(index);
     const isActive = index === activeTileIndex && document.activeElement === canvas;
 
@@ -515,7 +670,11 @@ function drawBoard() {
       context.stroke();
     }
   });
+  if (keySpawned) {
+    drawKey(width - 48, height * 0.28, WORLD_KEY_SCALE, getActiveKeyColor().hex);
+  }
   drawPlayer(bounds.width, bounds.height);
+  drawKeyFeedback();
 }
 
 function startNewBoard() {
@@ -525,18 +684,27 @@ function startNewBoard() {
   window.clearTimeout(resetTimeoutId);
   window.clearTimeout(errorTimeoutId);
   window.cancelAnimationFrame(animationFrameId);
+  window.cancelAnimationFrame(keyFeedbackFrameId);
+  keyFeedbackFrameId = 0;
+  keyFeedback = null;
+  clearMovementInputs();
+  lastTileClickIndex = -1;
+  lastTileClickTime = 0;
   board = createBoard();
   targetSequence = createTargetSequence();
+  requiredDoorColor = getRequiredDoorColor(targetSequence[targetSequence.length - 1]);
   selectedTileIndices = [];
   selectedColorSequence = [];
   activeTileIndex = 0;
   hoveredTileIndex = -1;
   errorTileIndex = -1;
+  keySpawned = false;
   keyAvailable = false;
+  activeKeyColorIndex = 0;
   doorOpenProgress = keepDoorOpen ? 1 : 0;
   doorIsOpening = false;
   levelComplete = keepDoorOpen && levelComplete;
-  keyButton.disabled = true;
+  updateKeyHud();
   renderTargetSequence();
   drawBoard();
   setStatus("A fresh board is ready.");
@@ -547,10 +715,10 @@ function startNewBoard() {
 }
 
 function getTileAtPoint(x, y, width, height) {
-  const { cellSize, startX, startY } = getBoardLayout(width, height);
+  const { cellSize, cellGap, startX, startY } = getBoardLayout(width, height);
   for (let index = 0; index < board.length; index += 1) {
-    const tileX = startX + (index % BOARD_SIZE) * (cellSize + CELL_GAP);
-    const tileY = startY + Math.floor(index / BOARD_SIZE) * (cellSize + CELL_GAP);
+    const tileX = startX + (index % BOARD_SIZE) * (cellSize + cellGap);
+    const tileY = startY + Math.floor(index / BOARD_SIZE) * (cellSize + cellGap);
     if (x >= tileX && x <= tileX + cellSize && y >= tileY && y <= tileY + cellSize) {
       return index;
     }
@@ -559,8 +727,10 @@ function getTileAtPoint(x, y, width, height) {
 }
 
 function handleTileClick(index) {
-  if (keyAvailable || doorIsOpening || doorOpenProgress >= 1) {
-    setStatus("The sequence is solved. Click the key to open the vault.", "success");
+  if (keySpawned || keyAvailable || doorIsOpening || doorOpenProgress >= 1) {
+    setStatus(keySpawned
+      ? "The key appeared in the room. Switch to Player Mode and touch it to collect it."
+      : "The sequence is solved. Use the collected key to open the vault.", "success");
     return;
   }
 
@@ -584,9 +754,10 @@ function handleTileClick(index) {
   selectedTileIndices.push(index);
   selectedColorSequence.push(selectedColor);
   if (selectedColorSequence.length === targetSequence.length) {
-    keyAvailable = true;
-    keyButton.disabled = false;
-    setStatus("Sequence complete! The key is yours. Click it to unlock the vault.", "success");
+    keySpawned = true;
+    activeKeyColorIndex = 0;
+    updateKeyHud();
+    setStatus(`Sequence complete! The ${requiredDoorColor.name} lock is shown on the door. Switch to Player Mode and touch the key to collect it.`, "success");
   } else {
     setStatus(`Correct color ${selectedColorSequence.length} of ${targetSequence.length}. Keep going.`);
   }
@@ -596,8 +767,12 @@ function handleTileClick(index) {
 function handleLockClick() {
   if (doorOpenProgress >= 1) {
     setStatus("The vault is open! A new puzzle will begin shortly.", "success");
+  } else if (keyAvailable && getActiveKeyColor().name !== requiredDoorColor.name) {
+    setStatus("Wrong Key Color! Try Again", "error");
   } else if (keyAvailable || doorIsOpening) {
-    setStatus("The key is ready. Click the key to open the vault.", "success");
+    setStatus("The key is ready. Click Use Key to try the lock.", "success");
+  } else if (keySpawned) {
+    setStatus("Switch to Player Mode and touch the key to collect it.");
   } else {
     setStatus("The lock is closed. Match the color sequence to earn the key.");
   }
@@ -605,15 +780,26 @@ function handleLockClick() {
 
 function handleKeyClick() {
   if (!keyAvailable) {
-    setStatus("The key is still locked away. Match the color sequence first.");
+    if (keySpawned) {
+      setStatus(controlMode === "player"
+        ? "Touch the key in the room to collect it, then use it here."
+        : "Switch to Player Mode and touch the key to collect it.");
+    } else {
+      setStatus("The key is still locked away. Match the color sequence first.");
+    }
     return;
   }
   if (doorIsOpening || doorOpenProgress >= 1) {
     return;
   }
+  if (getActiveKeyColor().name !== requiredDoorColor.name) {
+    setStatus("Wrong Key Color! Try Again", "error");
+    triggerKeyFeedback(player.x, player.y, getActiveKeyColor());
+    return;
+  }
 
   doorIsOpening = true;
-  keyButton.disabled = true;
+  updateKeyHud();
   setStatus("The key turns... the vault is opening!", "success");
   const animationStart = performance.now();
   const animationDuration = 1100;
@@ -626,6 +812,7 @@ function handleKeyClick() {
       return;
     }
     doorIsOpening = false;
+    updateKeyHud();
     setStatus("Success! The vault is open. A fresh puzzle is on its way.", "success");
     scheduleDoorClose(2800);
   }
@@ -651,6 +838,21 @@ function getDoorwayBounds(width, height) {
   return { x: doorX, y: doorY, width: doorWidth, height: doorHeight };
 }
 
+function getDoorPanelCollisionBounds(width, height) {
+  const doorway = getDoorwayBounds(width, height);
+  const openProgress = Math.max(0, Math.min(doorOpenProgress, 1));
+  const remainingWidth = doorway.width * (1 - openProgress);
+  if (remainingWidth <= 0) {
+    return null;
+  }
+  return {
+    x: doorway.x,
+    y: doorway.y,
+    width: remainingWidth,
+    height: doorway.height
+  };
+}
+
 function getDoorBounds(width, height) {
   const doorway = getDoorwayBounds(width, height);
   return {
@@ -659,6 +861,51 @@ function getDoorBounds(width, height) {
     width: doorway.width + 16,
     height: doorway.height + 16
   };
+}
+
+function triggerKeyFeedback(x, y, color) {
+  keyFeedback = { x, y, color: color.hex, startedAt: performance.now() };
+  if (!keyFeedbackFrameId) {
+    keyFeedbackFrameId = window.requestAnimationFrame(animateKeyFeedback);
+  }
+}
+
+function drawKeyFeedback() {
+  if (!keyFeedback) {
+    return;
+  }
+  const progress = Math.min((performance.now() - keyFeedback.startedAt) / KEY_FEEDBACK_DURATION, 1);
+  context.save();
+  context.globalAlpha = 1 - progress;
+  context.strokeStyle = keyFeedback.color;
+  context.lineWidth = 3 * (1 - progress) + 0.5;
+  context.beginPath();
+  context.arc(keyFeedback.x, keyFeedback.y, 8 + progress * 24, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+}
+
+function animateKeyFeedback(timestamp) {
+  if (!keyFeedback || timestamp - keyFeedback.startedAt >= KEY_FEEDBACK_DURATION) {
+    keyFeedback = null;
+    keyFeedbackFrameId = 0;
+    drawBoard();
+    return;
+  }
+  drawBoard();
+  keyFeedbackFrameId = window.requestAnimationFrame(animateKeyFeedback);
+}
+
+function cycleKeyColor() {
+  if (!keyAvailable || doorIsOpening || doorOpenProgress >= 1) {
+    return;
+  }
+  activeKeyColorIndex = (activeKeyColorIndex + 1) % KEY_COLORS.length;
+  const activeColor = getActiveKeyColor();
+  updateKeyHud();
+  setStatus(`Key color changed to ${activeColor.name}.`, "success");
+  triggerKeyFeedback(player.x, player.y, activeColor);
+  drawBoard();
 }
 
 function circleIntersectsRectangle(x, y, radius, rectangle) {
@@ -682,7 +929,7 @@ function scheduleDoorClose(delay) {
   window.clearTimeout(resetTimeoutId);
   resetTimeoutId = window.setTimeout(() => {
     const bounds = canvas.getBoundingClientRect();
-    const playerIsMoving = controlMode === "player" && movementKeys.size > 0;
+    const playerIsMoving = controlMode === "player" && hasMovementInput();
     if (doorOpenProgress >= 1 &&
       (isPlayerInsideDoorway(bounds.width, bounds.height) || playerIsMoving)) {
       scheduleDoorClose(250);
@@ -703,6 +950,12 @@ function onCanvasClick(event) {
   const point = getPoint(event);
   const tileIndex = getTileAtPoint(point.x, point.y, point.width, point.height);
   if (tileIndex >= 0) {
+    const now = performance.now();
+    if (tileIndex === lastTileClickIndex && now - lastTileClickTime < 280) {
+      return;
+    }
+    lastTileClickIndex = tileIndex;
+    lastTileClickTime = now;
     activeTileIndex = tileIndex;
     handleTileClick(tileIndex);
     return;
@@ -740,6 +993,14 @@ function onGameKeyDown(event) {
   const isCanvasFocused = event.target === canvas;
   const isInputFocused = event.target instanceof HTMLElement &&
     event.target.matches("input, textarea, select, [contenteditable='true']");
+
+  if (movementKey === "c" && !isInputFocused && keyAvailable) {
+    event.preventDefault();
+    if (!event.repeat) {
+      cycleKeyColor();
+    }
+    return;
+  }
 
   if (controlMode === "player") {
     if (!isInputFocused &&
@@ -783,8 +1044,10 @@ function onGameKeyDown(event) {
 
 function toggleControlMode() {
   controlMode = controlMode === "puzzle" ? "player" : "puzzle";
-  movementKeys.clear();
+  clearMovementInputs();
   const playerMode = controlMode === "player";
+  updateTouchControlsEnabled();
+  updateKeyHud();
   if (!playerMode) {
     window.cancelAnimationFrame(playerAnimationFrameId);
     playerAnimationFrameId = 0;
@@ -798,8 +1061,8 @@ function toggleControlMode() {
   canvas.setAttribute(
     "aria-label",
     playerMode
-      ? "Color Vault player area. Use Arrow Keys or WASD to move. Press Enter to select the focused puzzle tile."
-      : "Color Vault puzzle board. Use the arrow keys to choose a tile and Enter to select it."
+      ? "Color Vault player area. Hold an on-screen arrow or use Arrow Keys or WASD to move."
+      : "Color Vault puzzle board. Tap or click a tile, or use the arrow keys to choose one and Enter to select it."
   );
   canvas.focus();
   drawBoard();
@@ -818,9 +1081,23 @@ function onCanvasKeyUp(event) {
   movementKeys.delete(event.key.toLowerCase());
 }
 
+function onTouchMovementPointerDown(event) {
+  if (controlMode !== "player" || (event.pointerType === "mouse" && event.button !== 0)) {
+    return;
+  }
+  event.preventDefault();
+  touchMovementPointers.set(event.pointerId, event.currentTarget.dataset.moveKey);
+  startPlayerAnimation();
+}
+
+function onTouchMovementPointerEnd(event) {
+  touchMovementPointers.delete(event.pointerId);
+}
+
 newBoardButton.addEventListener("click", startNewBoard);
 lockButton.addEventListener("click", handleLockClick);
 keyButton.addEventListener("click", handleKeyClick);
+changeKeyColorButton.addEventListener("click", cycleKeyColor);
 controlModeButton.addEventListener("click", toggleControlMode);
 magnetStrengthSlider.addEventListener("input", updateMagnetStrength);
 canvas.addEventListener("click", onCanvasClick);
@@ -831,7 +1108,18 @@ canvas.addEventListener("pointerleave", () => {
 });
 window.addEventListener("keydown", onGameKeyDown);
 window.addEventListener("keyup", onCanvasKeyUp);
-window.addEventListener("blur", () => movementKeys.clear());
+window.addEventListener("blur", clearMovementInputs);
+window.addEventListener("pointerup", onTouchMovementPointerEnd);
+window.addEventListener("pointercancel", onTouchMovementPointerEnd);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearMovementInputs();
+  }
+});
+touchMovementButtons.forEach((button) => {
+  button.addEventListener("pointerdown", onTouchMovementPointerDown);
+  button.addEventListener("lostpointercapture", onTouchMovementPointerEnd);
+});
 canvas.addEventListener("focus", drawBoard);
 canvas.addEventListener("blur", drawBoard);
 
@@ -842,4 +1130,5 @@ if ("ResizeObserver" in window) {
   window.addEventListener("resize", drawBoard);
 }
 
+updateTouchControlsEnabled();
 startNewBoard();
