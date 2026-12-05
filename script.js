@@ -382,21 +382,18 @@ function updateWorldCanvasLabel() {
   );
 }
 
-function canUseDoorInteraction() {
+function canAttemptDoorInteraction() {
   return controlMode === "player" &&
     playerInitialized &&
     !transitionStarted &&
     !runExpired &&
     !doorIsOpening &&
     doorOpenProgress < 1 &&
-    keyAvailable &&
-    (currentLevelIndex !== 1 || areAllLevelSwitchesActive()) &&
-    getActiveKeyColor().name === requiredDoorColor.name &&
     isPlayerNearDoorway(playerWorldWidth, playerWorldHeight);
 }
 
 function updateDoorInteractionButton() {
-  const shouldShow = canUseDoorInteraction();
+  const shouldShow = canAttemptDoorInteraction();
   if (doorInteractionButton.hidden === shouldShow) {
     doorInteractionButton.hidden = !shouldShow;
   }
@@ -1887,9 +1884,9 @@ playAgainButton.addEventListener("click", restartEntireGame);
 lockButton.addEventListener("click", handleLockClick);
 keyButton.addEventListener("click", handleKeyClick);
 doorInteractionButton.addEventListener("click", () => {
-  if (!canUseDoorInteraction()) {
+  if (!canAttemptDoorInteraction()) {
     updateDoorInteractionButton();
-    setStatus("Move close to the matching-color vault door to interact.");
+    setStatus("Move close to the vault door to interact.");
     return;
   }
   handleKeyClick();

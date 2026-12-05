@@ -668,6 +668,8 @@ h1 {
 
 .door-interaction-button {
   display: none;
+  position: relative;
+  z-index: 1;
   width: 100%;
   min-height: 40px;
   border-color: rgba(201, 243, 107, 0.7);
@@ -1048,7 +1050,7 @@ h1 {
   }
 }
 
-@media (max-width: 760px), (pointer: coarse) {
+@media (max-width: 760px), (pointer: coarse), (hover: none) {
   .door-interaction-button:not([hidden]) {
     display: flex;
     touch-action: none;
