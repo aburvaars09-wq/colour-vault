@@ -42,6 +42,26 @@
           <div id="target-sequence" class="target-sequence" role="group" aria-label="Target color sequence"></div>
         </div>
 
+        <div class="player-panel">
+          <div class="player-mode-control">
+            <div>
+              <p class="eyebrow">Control mode</p>
+              <p id="control-mode-label" class="control-mode-label">Puzzle controls</p>
+            </div>
+            <button id="control-mode-button" class="scene-action-button" type="button" aria-pressed="false">
+              Switch to player mode
+            </button>
+          </div>
+          <label class="magnet-control" for="magnet-strength-slider">
+            <span class="magnet-heading">
+              <span>Magnet strength</span>
+              <output id="magnet-strength-value" for="magnet-strength-slider">50%</output>
+            </span>
+            <input id="magnet-strength-slider" type="range" min="0" max="100" step="1" value="50">
+            <span id="magnet-help" class="magnet-help">Player controls: Arrow Keys or WASD. Stay near marked plates to feel their pull.</span>
+          </label>
+        </div>
+
         <div class="game-controls">
           <p id="game-status" class="game-status" role="status" aria-live="polite">
             Your puzzle board is ready.
