@@ -20,8 +20,12 @@ const controlModeLabel = document.querySelector("#control-mode-label");
 const levelIndicator = document.querySelector("#level-indicator");
 const puzzleInstruction = document.querySelector("#puzzle-instruction");
 const levelGuide = document.querySelector("#level-guide");
+const runHud = document.querySelector(".run-hud");
+const timerResourceHud = document.querySelector("#timer-resource-hud");
 const timerValue = document.querySelector("#timer-value");
 const scoreValue = document.querySelector("#score-value");
+const switchResourceHud = document.querySelector("#switch-resource-hud");
+const switchChargeValue = document.querySelector("#switch-charge-value");
 const boardFrame = document.querySelector(".board-frame");
 const levelTransition = document.querySelector("#level-transition");
 const levelTransitionTitle = levelTransition.querySelector(".level-transition-title");
@@ -60,7 +64,7 @@ const LEVELS = [
     name: "Magnetic Foundry",
     doorSide: "right",
     keySide: "left",
-    objective: "A new sequence guards the Foundry. Match it in order to earn its key.",
+    objective: "Match the sequence, collect its key, then activate both switches (2 charges) to open the route.",
     palette: {
       wallTop: "#45415f",
       wallMiddle: "#302d49",
@@ -70,9 +74,13 @@ const LEVELS = [
       floorBottom: "#20263b"
     },
     magneticSurfaces: [{ x: 0.13, y: 0.87 }, { x: 0.88, y: 0.87 }],
+    switches: [
+      { id: "west-relay", label: "WEST RELAY", x: 0.2, y: 0.56 },
+      { id: "east-relay", label: "EAST RELAY", x: 0.46, y: 0.56 }
+    ],
     obstacles: [
-      { x: 0.12, y: 0.82, width: 0.09, height: 0.09 },
-      { x: 0.55, y: 0.82, width: 0.08, height: 0.09 }
+      { id: "west-gate", switchId: "west-relay", x: 0.32, y: 0, width: 0.065, height: 1 },
+      { id: "east-gate", switchId: "east-relay", x: 0.61, y: 0, width: 0.065, height: 1 }
     ]
   }
 ];
@@ -94,12 +102,15 @@ const CELL_GAP = 12;
 const PLAYER_RADIUS = 11;
 const KEY_PICKUP_RADIUS = 13;
 const WORLD_KEY_SCALE = 0.68;
+const SWITCH_HIT_RADIUS = 20;
+const SWITCH_INTERACTION_RADIUS = 38;
 const KEY_FEEDBACK_DURATION = 520;
 const MAGNET_RANGE = 120;
 const PLAYER_ACCELERATION = 760;
 const MAGNET_ACCELERATION = 680;
 const PLAYER_MAX_SPEED = 220;
 const LEVEL_ONE_TIME_LIMIT_SECONDS = 120;
+const LEVEL_TWO_SWITCH_CHARGE_CAP = 2;
 const LEVEL_ONE_SCORE = { sequence: 100, key: 100, unlock: 200 };
 
 let board = [];
@@ -143,6 +154,8 @@ let levelOneTimerIntervalId = 0;
 let levelOneTimerStarted = false;
 let runExpired = false;
 let score = 0;
+let switchChargesRemaining = LEVEL_TWO_SWITCH_CHARGE_CAP;
+const activatedSwitchIds = new Set();
 
 function roundedRect(x, y, width, height, radius) {
   context.beginPath();
@@ -340,8 +353,26 @@ function updateTouchControlsEnabled() {
     button.disabled = !enabled;
   });
   touchControlHelp.textContent = enabled
-    ? "Hold an arrow button to move. Release it to stop."
+    ? currentLevelIndex === 1
+      ? "Hold an arrow to move. Tap a nearby switch or press E to activate it."
+      : "Hold an arrow button to move. Release it to stop."
     : "Switch to Player Mode to use touch movement.";
+  updateWorldCanvasLabel();
+}
+
+function updateWorldCanvasLabel() {
+  const playerMode = controlMode === "player";
+  const switchInteractionHint = currentLevelIndex === 1
+    ? playerMode
+      ? " Tap a nearby Foundry switch or press E to activate it."
+      : " Switch to player mode to activate nearby Foundry switches."
+    : "";
+  worldCanvas.setAttribute(
+    "aria-label",
+    playerMode
+      ? `Vault room. Move with the arrow keys, WASD, or touch controls. Approach the key to collect it and the door to unlock it.${switchInteractionHint}`
+      : `Vault room. Tap the door to check its lock. Switch to player mode to move and collect the key.${switchInteractionHint}`
+  );
 }
 
 function updateKeyHud() {
@@ -393,12 +424,121 @@ function getMagneticSurfaces(width, height) {
 }
 
 function getLevelObstacles(width, height) {
-  return getCurrentLevel().obstacles.map((obstacle) => ({
-    x: width * obstacle.x,
-    y: height * obstacle.y,
-    width: width * obstacle.width,
-    height: height * obstacle.height
+  return (getCurrentLevel().obstacles || [])
+    .filter((obstacle) => !obstacle.switchId || !activatedSwitchIds.has(obstacle.switchId))
+    .map((obstacle) => ({
+      x: width * obstacle.x,
+      y: height * obstacle.y,
+      width: width * obstacle.width,
+      height: height * obstacle.height
+    }));
+}
+
+function getLevelSwitches(width, height) {
+  return (getCurrentLevel().switches || []).map((levelSwitch) => ({
+    ...levelSwitch,
+    x: width * levelSwitch.x,
+    y: height * levelSwitch.y
   }));
+}
+
+function getSwitchAtPoint(point) {
+  return getLevelSwitches(point.width, point.height).find((levelSwitch) =>
+    Math.hypot(point.x - levelSwitch.x, point.y - levelSwitch.y) <= SWITCH_HIT_RADIUS
+  );
+}
+
+function areAllLevelSwitchesActive() {
+  const switches = getCurrentLevel().switches || [];
+  return switches.length > 0 && switches.every((levelSwitch) => activatedSwitchIds.has(levelSwitch.id));
+}
+
+function updateSwitchHud() {
+  const isLevelTwo = currentLevelIndex === 1;
+  timerResourceHud.hidden = isLevelTwo;
+  switchResourceHud.hidden = !isLevelTwo;
+  runHud.classList.toggle("has-switch-resource", isLevelTwo);
+  runHud.setAttribute(
+    "aria-label",
+    isLevelTwo ? "Level 2 score and switch charges" : "Level 1 timer and score"
+  );
+  switchChargeValue.textContent = `${switchChargesRemaining}/${LEVEL_TWO_SWITCH_CHARGE_CAP}`;
+  switchResourceHud.classList.toggle("is-depleted", switchChargesRemaining === 0);
+}
+
+function resetLevelSwitches() {
+  activatedSwitchIds.clear();
+  switchChargesRemaining = LEVEL_TWO_SWITCH_CHARGE_CAP;
+  updateSwitchHud();
+}
+
+function activateEnvironmentalSwitch(switchId) {
+  if (currentLevelIndex !== 1) {
+    return;
+  }
+  const levelSwitch = (getCurrentLevel().switches || [])
+    .find((candidate) => candidate.id === switchId);
+  if (!levelSwitch) {
+    throw new Error(`Unknown Level 2 switch: ${switchId}`);
+  }
+  if (switchChargesRemaining <= 0) {
+    setStatus(activatedSwitchIds.has(levelSwitch.id)
+      ? `No switch charges remain. ${levelSwitch.label} is already active; no charge was used.`
+      : "No switch charges remain. Start a new Level 2 board to restore them.",
+    "error");
+    return;
+  }
+  if (activatedSwitchIds.has(levelSwitch.id)) {
+    setStatus(`${levelSwitch.label} is already active. No charge was used.`);
+    return;
+  }
+  if (controlMode !== "player") {
+    setStatus("Switch to Player Mode before activating Foundry switches.");
+    return;
+  }
+  const bounds = worldCanvas.getBoundingClientRect();
+  const switchX = bounds.width * levelSwitch.x;
+  const switchY = bounds.height * levelSwitch.y;
+  if (Math.hypot(player.x - switchX, player.y - switchY) > SWITCH_INTERACTION_RADIUS) {
+    setStatus(`Move close to the ${levelSwitch.label.toLowerCase()} to activate it.`);
+    return;
+  }
+
+  activatedSwitchIds.add(levelSwitch.id);
+  switchChargesRemaining -= 1;
+  updateSwitchHud();
+  updateLevelGuide();
+  setStatus(switchChargesRemaining === 0
+    ? `${levelSwitch.label} activated. Its barrier is open. No charges remain; both routes are clear.`
+    : `${levelSwitch.label} activated. Its barrier is open. ${switchChargesRemaining} switch charge remains.`,
+  "success");
+  drawBoard();
+}
+
+function activateNearestSwitch() {
+  if (currentLevelIndex !== 1) {
+    return;
+  }
+  if (controlMode !== "player") {
+    setStatus("Switch to Player Mode before activating Foundry switches.");
+    return;
+  }
+  const switches = getLevelSwitches(playerWorldWidth, playerWorldHeight);
+  const nearbySwitches = switches
+    .map((levelSwitch) => ({
+      levelSwitch,
+      distance: Math.hypot(player.x - levelSwitch.x, player.y - levelSwitch.y)
+    }))
+    .sort((first, second) => first.distance - second.distance)
+    .filter((candidate) => candidate.distance <= SWITCH_INTERACTION_RADIUS);
+  const nearest = nearbySwitches.find((candidate) =>
+    !activatedSwitchIds.has(candidate.levelSwitch.id)
+  ) || nearbySwitches[0];
+  if (!nearest) {
+    setStatus("Move close to a Foundry switch, then press E or tap it.");
+    return;
+  }
+  activateEnvironmentalSwitch(nearest.levelSwitch.id);
 }
 
 function drawLevelObstacles(width, height) {
@@ -459,6 +599,35 @@ function drawMagneticSurfaces(width, height) {
     context.fillRect(x - 9, y - 7, 6, 3);
     context.fillStyle = "#55c7c1";
     context.fillRect(x + 3, y - 7, 6, 3);
+    context.restore();
+  });
+}
+
+function drawEnvironmentalSwitches(width, height) {
+  const switches = getLevelSwitches(width, height);
+  switches.forEach((levelSwitch, index) => {
+    const isActive = activatedSwitchIds.has(levelSwitch.id);
+    const color = isActive ? "#c9f36b" : "#ffd166";
+    const radius = Math.max(12, Math.min(16, width * 0.055));
+    context.save();
+    context.shadowColor = color;
+    context.shadowBlur = 12;
+    context.fillStyle = "rgba(12, 18, 27, 0.96)";
+    context.beginPath();
+    context.arc(levelSwitch.x, levelSwitch.y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = color;
+    context.font = `700 ${Math.max(9, radius * 0.9)}px "DM Sans", sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(isActive ? "ON" : `S${index + 1}`, levelSwitch.x, levelSwitch.y);
+    context.fillStyle = "#e5e8ef";
+    context.font = `600 ${Math.max(7, Math.min(9, width * 0.032))}px "DM Sans", sans-serif`;
+    context.fillText(levelSwitch.label, levelSwitch.x, levelSwitch.y + radius + 9);
     context.restore();
   });
 }
@@ -814,6 +983,8 @@ function updatePlayerPhysics(deltaTime, width, height) {
   if (nearDoorway && !playerNearDoorway) {
     setStatus(doorOpenProgress >= 1
       ? "The vault is open. Move through the doorway to continue."
+      : currentLevelIndex === 1 && !areAllLevelSwitchesActive()
+        ? "The route is blocked. Activate both Foundry switches before unlocking the door."
       : keyAvailable
         ? `At the door. It requires a ${requiredDoorColor.name} key; yours is ${getActiveKeyColor().name}.`
         : keySpawned
@@ -956,6 +1127,7 @@ function drawWorld() {
   keepPlayerInBounds(bounds.width, bounds.height);
   drawVaultRoom(bounds.width, bounds.height);
   drawMagneticSurfaces(bounds.width, bounds.height);
+  drawEnvironmentalSwitches(bounds.width, bounds.height);
 
   if (keySpawned) {
     const keyCenter = getWorldKeyCenter(bounds.width, bounds.height);
@@ -969,6 +1141,7 @@ function startNewBoard(excludedSequence = null) {
   if (transitionStarted || runExpired) {
     return;
   }
+  resetLevelSwitches();
   const bounds = worldCanvas.getBoundingClientRect();
   const keepDoorOpen = doorOpenProgress >= 1 &&
     isPlayerInsideDoorway(bounds.width, bounds.height);
@@ -1011,22 +1184,52 @@ function updateLevelHud() {
   const level = getCurrentLevel();
   levelIndicator.textContent = `Level ${level.number} · ${level.name}`;
   puzzleInstruction.textContent = level.objective;
+  updateSwitchHud();
   updateLevelGuide();
 }
 
 function updateLevelGuide() {
-  if (currentLevelIndex !== 0) {
-    levelGuide.hidden = true;
+  levelGuide.hidden = false;
+  if (currentLevelIndex === 0 && runExpired) {
+    levelGuide.textContent = "Time is up. Retry Level 1 to try the sequence, key, and door again.";
     return;
   }
-  levelGuide.hidden = false;
-  if (runExpired) {
-    levelGuide.textContent = "Time is up. Retry Level 1 to try the sequence, key, and door again.";
-  } else if (levelComplete || transitionStarted) {
+  if (levelComplete || transitionStarted) {
     levelGuide.textContent = "Level complete! You solved the sequence, collected the key, and opened the matching door.";
-  } else if (doorIsOpening || doorOpenProgress > 0) {
+    return;
+  }
+  if (doorIsOpening || doorOpenProgress > 0) {
+    if (currentLevelIndex === 1) {
+      levelGuide.textContent = "Both gates are open. Move through the doorway to complete Level 2.";
+      return;
+    }
     levelGuide.textContent = "Step 4: Move into the open doorway to complete Level 1.";
-  } else if (keyAvailable) {
+    return;
+  }
+  if (currentLevelIndex === 1) {
+    const switches = getCurrentLevel().switches || [];
+    const activeSwitchCount = switches.filter((levelSwitch) =>
+      activatedSwitchIds.has(levelSwitch.id)
+    ).length;
+    const remainingChargesText = switchChargesRemaining === 1
+      ? "1 charge remains"
+      : `${switchChargesRemaining} charges remain`;
+    if (keyAvailable && activeSwitchCount === switches.length) {
+      levelGuide.textContent =
+        `Step 4: Both gates are open. Match your key to the ${requiredDoorColor.name} door, unlock it, then enter.`;
+    } else if (keyAvailable) {
+      levelGuide.textContent =
+        `Step 3: Activate both Foundry switches to open the gates (${activeSwitchCount}/${switches.length} active). Each costs one charge; ${remainingChargesText}. Tap a nearby switch or press E.`;
+    } else if (keySpawned) {
+      levelGuide.textContent =
+        `Step 2: Collect the glowing key. Then activate both switches (${activeSwitchCount}/${switches.length} active; ${remainingChargesText}) to open the gates.`;
+    } else {
+      levelGuide.textContent =
+        `Step 1: Match the sequence to reveal the key. Then collect it and activate both switches (${activeSwitchCount}/${switches.length} active; ${LEVEL_TWO_SWITCH_CHARGE_CAP} charges total).`;
+    }
+    return;
+  }
+  if (keyAvailable) {
     levelGuide.textContent =
       `Step 3: The door needs ${requiredDoorColor.name}. Your key is ${getActiveKeyColor().name}. Use Change Color or C until they match, then use the key.`;
   } else if (keySpawned) {
@@ -1188,6 +1391,8 @@ function handleLockClick() {
   startLevelOneTimer();
   if (doorOpenProgress >= 1) {
     setStatus("The vault is open! A new puzzle will begin shortly.", "success");
+  } else if (currentLevelIndex === 1 && !areAllLevelSwitchesActive()) {
+    setStatus("The route is blocked. Activate both Foundry switches before unlocking the door.");
   } else if (keyAvailable && getActiveKeyColor().name !== requiredDoorColor.name) {
     setStatus(`This ${getActiveKeyColor().name} key does not match the ${requiredDoorColor.name} door. Change color and try again.`, "error");
   } else if (keyAvailable || doorIsOpening) {
@@ -1212,6 +1417,16 @@ function handleKeyClick() {
     } else {
       setStatus("The key is still locked away. Match the color sequence first.");
     }
+    return;
+  }
+  if (currentLevelIndex === 1 && !areAllLevelSwitchesActive()) {
+    const remainingChargesText = switchChargesRemaining === 1
+      ? "1 charge remains"
+      : `${switchChargesRemaining} charges remain`;
+    setStatus(
+      `The door is still protected by the Foundry gates. Activate both switches first; ${remainingChargesText}.`,
+      "error"
+    );
     return;
   }
   if (doorIsOpening || doorOpenProgress >= 1) {
@@ -1416,6 +1631,11 @@ function onWorldCanvasClick(event) {
   }
   startLevelOneTimer();
   const point = getPoint(event, worldCanvas);
+  const clickedSwitch = getSwitchAtPoint(point);
+  if (clickedSwitch) {
+    activateEnvironmentalSwitch(clickedSwitch.id);
+    return;
+  }
   if (keySpawned && isWithin(point, getWorldKeyBounds(point.width, point.height))) {
     setStatus("Move close to the key to collect it.");
     return;
@@ -1455,6 +1675,14 @@ function onGameKeyDown(event) {
     event.preventDefault();
     if (!event.repeat) {
       cycleKeyColor();
+    }
+    return;
+  }
+
+  if (movementKey === "e" && currentLevelIndex === 1 && !isInputFocused) {
+    event.preventDefault();
+    if (!event.repeat) {
+      activateNearestSwitch();
     }
     return;
   }
@@ -1526,12 +1754,6 @@ function toggleControlMode() {
   controlModeLabel.textContent = playerMode ? "Player movement" : "Puzzle controls";
   controlModeButton.textContent = playerMode ? "Switch to puzzle controls" : "Switch to player mode";
   controlModeButton.setAttribute("aria-pressed", String(playerMode));
-  worldCanvas.setAttribute(
-    "aria-label",
-    playerMode
-      ? "Vault room. Move with the arrow keys, WASD, or touch controls. Approach the key to collect it and the door to unlock it."
-      : "Vault room. Tap the door to check its lock. Switch to player mode to move and collect the key."
-  );
   (playerMode ? worldCanvas : canvas).focus();
   drawBoard();
   startPlayerAnimation();

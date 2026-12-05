@@ -29,13 +29,17 @@
         </div>
 
         <div class="run-hud" role="group" aria-label="Level 1 timer and score">
-          <div class="run-stat">
+          <div id="timer-resource-hud" class="run-stat">
             <span class="eyebrow">Time left</span>
             <output id="timer-value" aria-label="Time remaining" aria-live="off">02:00</output>
           </div>
           <div class="run-stat">
             <span class="eyebrow">Score</span>
             <output id="score-value">0</output>
+          </div>
+          <div id="switch-resource-hud" class="run-stat" hidden>
+            <span class="eyebrow">Switches</span>
+            <output id="switch-charge-value" aria-label="Switch charges remaining" aria-live="polite">2/2</output>
           </div>
         </div>
 
