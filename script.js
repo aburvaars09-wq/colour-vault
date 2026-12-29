@@ -24,6 +24,8 @@
   const timerDisplay = document.getElementById("timer-display");
   const requiredColorDisplay = document.getElementById("required-color-display");
   const progressDisplay = document.getElementById("progress-display");
+  const resourcesDisplay = document.getElementById("resources-display");
+  const resourcesCard = document.getElementById("resources-card");
   const keySlotElements = document.querySelectorAll("#keys-display .key-slot");
 
   const instructionsModal = document.getElementById("instructions-modal");
@@ -374,6 +376,16 @@
     }
     if (progressDisplay) {
       progressDisplay.textContent = `${state.collectedKeys.size}/${activeKeys.length}`;
+    }
+    if (resourcesDisplay) {
+      if (state.level === 2) {
+        resourcesDisplay.textContent = `${state.attemptsLeft}/${MAX_WRONG_ATTEMPTS}`;
+      } else {
+        resourcesDisplay.textContent = "∞";
+      }
+    }
+    if (resourcesCard) {
+      resourcesCard.classList.toggle("low", state.level === 2 && state.attemptsLeft <= 1);
     }
     keySlotElements.forEach((slot) => {
       const id = slot.getAttribute("data-key");
@@ -975,17 +987,24 @@
       }
     }
 
-    // 2. Reject incorrect match once per cooldown (resource limit on mistakes)
+    // 2. Reject incorrect match once per cooldown (resource limit on mistakes in Level 2)
     if (touchingWrongKey && (lastRejectedKeyId !== touchingWrongKey.id || rejectCooldown <= 0)) {
       lastRejectedKeyId = touchingWrongKey.id;
       rejectCooldown = 1.1;
       const needed = requiredColor ? KEY_DEFINITIONS[requiredColor].label : "NEXT";
-      state.attemptsLeft = Math.max(0, state.attemptsLeft - 1);
-      if (state.attemptsLeft <= 0) {
-        state.gameOver = true;
-        showFeedback("OUT OF ATTEMPTS! GAME OVER — Press Restart", "#fb7185", 999);
+      if (state.level === 2) {
+        state.attemptsLeft = Math.max(0, state.attemptsLeft - 1);
+        if (state.attemptsLeft <= 0) {
+          state.gameOver = true;
+          showFeedback("OUT OF ATTEMPTS! GAME OVER — Press Restart", "#fb7185", 999);
+        } else if (state.attemptsLeft === 1) {
+          showFeedback(`LOW ATTEMPTS! NEED ${needed}! (1 left)`, "#f5c451", 1.5);
+        } else {
+          showFeedback(`WRONG COLOR — NEED ${needed}! (${state.attemptsLeft} left)`, "#fb7185", 1.2);
+        }
+        updateHud(true);
       } else {
-        showFeedback(`WRONG COLOR — NEED ${needed}! (${state.attemptsLeft} left)`, "#fb7185", 1.2);
+        showFeedback(`WRONG COLOR — NEED ${needed}!`, "#fb7185", 1.2);
       }
     }
 
