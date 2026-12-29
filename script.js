@@ -470,9 +470,83 @@
     player.row = Math.min(Math.max(player.row, minRow), maxRow);
   }
 
+  // ------------------------------------------------------------------------
+  // Keyboard Input State
+  // ------------------------------------------------------------------------
+  const pressedKeys = new Set();
+
+  function isSolidTile(col, row) {
+    if (row < 0 || row >= ROOM_ROWS || col < 0 || col >= ROOM_COLS) {
+      return true;
+    }
+    const cell = ROOM_MAP[row][col];
+    return cell === 1 || cell === 2;
+  }
+
+  function collidesWithSolid(col, row, radius) {
+    const minCol = Math.floor(col - radius);
+    const maxCol = Math.floor(col + radius);
+    const minRow = Math.floor(row - radius);
+    const maxRow = Math.floor(row + radius);
+
+    for (let r = minRow; r <= maxRow; r += 1) {
+      for (let c = minCol; c <= maxCol; c += 1) {
+        if (isSolidTile(c, r)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function getMoveInput() {
+    let dx = 0;
+    let dy = 0;
+
+    if (pressedKeys.has("ArrowLeft") || pressedKeys.has("KeyA")) dx -= 1;
+    if (pressedKeys.has("ArrowRight") || pressedKeys.has("KeyD")) dx += 1;
+    if (pressedKeys.has("ArrowUp") || pressedKeys.has("KeyW")) dy -= 1;
+    if (pressedKeys.has("ArrowDown") || pressedKeys.has("KeyS")) dy += 1;
+
+    // Normalize diagonal movement so speed is always consistent
+    const length = Math.hypot(dx, dy);
+    if (length > 0) {
+      dx /= length;
+      dy /= length;
+    }
+
+    return { dx, dy };
+  }
+
   function updatePlayer(dt) {
     player.idlePhase += dt * 3.2;
-    // Boundary restriction stays enforced even before movement input is wired
+
+    const modalOpen = instructionsModal && !instructionsModal.classList.contains("hidden");
+    if (state.screen !== "playing" || modalOpen) {
+      player.vx = 0;
+      player.vy = 0;
+      clampPlayerToRoom();
+      return;
+    }
+
+    const { dx, dy } = getMoveInput();
+    player.vx = dx * player.speed;
+    player.vy = dy * player.speed;
+
+    if (dx < 0) player.facing = "left";
+    else if (dx > 0) player.facing = "right";
+
+    // Axis-separated collision resolution for smooth wall sliding
+    const nextCol = player.col + player.vx * dt;
+    if (!collidesWithSolid(nextCol, player.row, player.radius)) {
+      player.col = nextCol;
+    }
+
+    const nextRow = player.row + player.vy * dt;
+    if (!collidesWithSolid(player.col, nextRow, player.radius)) {
+      player.row = nextRow;
+    }
+
     clampPlayerToRoom();
   }
 
@@ -709,7 +783,30 @@
     window.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         closeInstructionsModal();
+        return;
       }
+
+      if (
+        event.code === "ArrowUp" ||
+        event.code === "ArrowDown" ||
+        event.code === "ArrowLeft" ||
+        event.code === "ArrowRight" ||
+        event.code === "KeyW" ||
+        event.code === "KeyA" ||
+        event.code === "KeyS" ||
+        event.code === "KeyD"
+      ) {
+        event.preventDefault();
+        pressedKeys.add(event.code);
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      pressedKeys.delete(event.code);
+    });
+
+    window.addEventListener("blur", () => {
+      pressedKeys.clear();
     });
 
     window.addEventListener("resize", resizeCanvas);
