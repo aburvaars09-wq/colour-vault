@@ -40,15 +40,22 @@
   const MAX_DELTA_TIME = 0.05; // Clamp delta to 50ms for stability
   const GRID_SIZE = 48;
 
+  const LEVEL_TIME_LIMITS = {
+    1: 60, // seconds for Level 1
+    2: 75, // seconds for Level 2
+  };
+
   const state = {
     screen: "title", // "title" | "playing"
     level: 1,
     score: 0,
-    elapsedSeconds: 0,
+    remainingSeconds: LEVEL_TIME_LIMITS[1],
     lastDisplayedSecond: -1,
     hasKey: false,
     collectedKeys: new Set(),
+    level1Completed: false,
     roomCleared: false,
+    gameOver: false,
     width: 0,
     height: 0,
     dpr: 1,
@@ -57,6 +64,11 @@
     lastTimestamp: 0,
     isRunning: false,
   };
+
+  function resetTimerForLevel(level) {
+    state.remainingSeconds = LEVEL_TIME_LIMITS[level] || LEVEL_TIME_LIMITS[1];
+    state.lastDisplayedSecond = -1;
+  }
 
   // ------------------------------------------------------------------------
   // Reusable 4-Color Key System (red, blue, green, yellow)
@@ -69,12 +81,12 @@
   };
 
   const LEVEL_KEY_LAYOUTS = {
+    // Level 1: Beginner-friendly guided puzzle (2 keys, clear open path)
     1: [
-      { id: "red", col: 4, row: 2 },
-      { id: "blue", col: 11, row: 2 },
-      { id: "green", col: 4, row: 6 },
-      { id: "yellow", col: 11, row: 6 },
+      { id: "red", col: 6, row: 4 },
+      { id: "blue", col: 10, row: 4 },
     ],
+    // Level 2: Full 4-color vault challenge
     2: [
       { id: "red", col: 5, row: 1 },
       { id: "blue", col: 12, row: 2 },
@@ -321,7 +333,7 @@
   }
 
   function updateHud(force = false) {
-    const wholeSeconds = Math.floor(state.elapsedSeconds);
+    const wholeSeconds = Math.max(0, Math.ceil(state.remainingSeconds));
     if (levelDisplay) levelDisplay.textContent = String(state.level);
     if (scoreDisplay) scoreDisplay.textContent = String(state.score);
     if (timerDisplay && (force || wholeSeconds !== state.lastDisplayedSecond)) {
@@ -888,16 +900,19 @@
       showFeedback(`WRONG COLOR — NEED ${needed}!`, "#fb7185", 1.2);
     }
 
-    // 3. Check unlocked vault door interaction
-    if (!vaultDoor.locked && !state.roomCleared) {
+    // 3. Check unlocked vault door interaction (prevent progression before all objectives complete)
+    const objectiveComplete = activeKeys.length > 0 && state.collectedKeys.size === activeKeys.length;
+    if (!vaultDoor.locked && objectiveComplete && !state.roomCleared) {
       const doorBox = getTileRect(vaultDoor.col, vaultDoor.row);
       if (rectsOverlap(playerBox, doorBox)) {
         state.score += 250;
         if (state.level === 1) {
+          state.level1Completed = true;
           state.level = 2;
           loadKeysForLevel(2);
+          resetTimerForLevel(2);
           player.reset();
-          showFeedback("LEVEL 2 — NEW VAULT!", "#34d399", 2.0);
+          showFeedback("LEVEL 1 COMPLETE! ENTERING LEVEL 2", "#34d399", 2.2);
         } else {
           state.roomCleared = true;
           showFeedback("VAULT MASTER! YOU WIN! +250", "#f5c451", 3.0);
@@ -930,7 +945,7 @@
     player.idlePhase += dt * 3.2;
 
     const modalOpen = instructionsModal && !instructionsModal.classList.contains("hidden");
-    if (state.screen !== "playing" || modalOpen) {
+    if (state.screen !== "playing" || state.gameOver || state.roomCleared || modalOpen) {
       player.vx = 0;
       player.vy = 0;
       clampPlayerToRoom();
@@ -1022,6 +1037,55 @@
     ctx.restore();
   }
 
+  function drawLevel1Guidance(m) {
+    if (state.level !== 1 || state.screen !== "playing" || state.roomCleared) {
+      return;
+    }
+
+    // 1. Subtle dashed guide line from player to current target (required key or open door)
+    let targetCol = vaultDoor.col + 0.5;
+    let targetRow = vaultDoor.row + 0.5;
+    let guideColor = "rgba(52, 211, 153, 0.55)";
+    let hintText = "Step into the OPEN door to complete Level 1 →";
+
+    if (vaultDoor.locked && requiredColor) {
+      const targetKey = activeKeys.find((k) => k.id === requiredColor && !k.collected);
+      if (targetKey) {
+        targetCol = targetKey.col + 0.5;
+        targetRow = targetKey.row + 0.5;
+        guideColor = targetKey.glow;
+        hintText = `LEVEL 1: Move to the pulsing ${targetKey.label} key (WASD / Arrows)`;
+      }
+    }
+
+    const px = m.originX + player.col * m.tile;
+    const py = m.originY + player.row * m.tile;
+    const tx = m.originX + targetCol * m.tile;
+    const ty = m.originY + targetRow * m.tile;
+
+    ctx.save();
+    ctx.strokeStyle = guideColor;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -state.time * 24;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Clear beginner instruction strip at the bottom inside the vault
+    const cx = m.originX + m.roomW / 2;
+    const cy = m.originY + m.roomH - m.tile * 0.5;
+    ctx.save();
+    ctx.font = `600 ${Math.max(10, Math.floor(m.tile * 0.22))}px "Inter", sans-serif`;
+    ctx.fillStyle = "rgba(226, 232, 240, 0.9)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(hintText, cx, cy);
+    ctx.restore();
+  }
+
   function renderPuzzleRoom() {
     const m = getRoomMetrics();
 
@@ -1070,6 +1134,7 @@
     for (let i = 0; i < activeKeys.length; i += 1) {
       drawColorKeyItem(activeKeys[i], m);
     }
+    drawLevel1Guidance(m);
     drawCollectEffects(m);
 
     // 4. Player character
@@ -1103,8 +1168,13 @@
     updateColorCycle(dt);
     updatePlayer(dt);
 
-    if (state.screen === "playing") {
-      state.elapsedSeconds += dt;
+    // Countdown timer: runs only while playing and stops on victory or lose
+    if (state.screen === "playing" && !state.roomCleared && !state.gameOver) {
+      state.remainingSeconds = Math.max(0, state.remainingSeconds - dt);
+      if (state.remainingSeconds <= 0) {
+        state.gameOver = true;
+        showFeedback("TIME UP! GAME OVER — Press Restart", "#fb7185", 999);
+      }
       updateHud();
     }
   }
@@ -1163,9 +1233,13 @@
   function handleRestart() {
     state.level = 1;
     state.score = 0;
-    state.elapsedSeconds = 0;
+    state.level1Completed = false;
     state.roomCleared = false;
+    state.gameOver = false;
     state.screen = "playing";
+    feedback.timer = 0;
+    feedback.text = "";
+    resetTimerForLevel(1);
     loadKeysForLevel(1);
     player.reset();
     titleScreen.classList.add("hidden");
