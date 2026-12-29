@@ -965,8 +965,10 @@
         const keysDone = state.collectedKeys.size === activeKeys.length;
         if (keysDone && allSwitchesActive()) {
           vaultDoor.unlock();
+          playTone(523.25, 880, 0.28, "triangle");
           showFeedback("ALL SWITCHES & KEYS READY — DOOR OPEN!", "#34d399", 1.8);
         } else {
+          playTone(392, 587.33, 0.16, "sine");
           showFeedback(`${sw.label} ACTIVATED! +75`, "#c084fc", 1.2);
         }
         updateHud(true);
@@ -1125,6 +1127,57 @@
     ctx.restore();
   }
 
+  // Browser-supported Web Audio chime feedback (no external audio files needed)
+  let audioCtx = null;
+  function playTone(freqStart, freqEnd, duration = 0.18, type = "sine") {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors when autoplay is restricted
+    }
+  }
+
+  function drawSwitchConduits(m) {
+    if (activeSwitches.length === 0) return;
+    const doorX = m.originX + (vaultDoor.col + 0.5) * m.tile;
+    const doorY = m.originY + (vaultDoor.row + 0.5) * m.tile;
+
+    for (let i = 0; i < activeSwitches.length; i += 1) {
+      const sw = activeSwitches[i];
+      const sx = m.originX + (sw.col + 0.5) * m.tile;
+      const sy = m.originY + (sw.row + 0.5) * m.tile;
+
+      ctx.save();
+      ctx.strokeStyle = sw.active ? "rgba(52, 211, 153, 0.72)" : "rgba(168, 85, 247, 0.25)";
+      ctx.lineWidth = sw.active ? 3 : 1.5;
+      ctx.setLineDash(sw.active ? [8, 6] : [4, 8]);
+      ctx.lineDashOffset = sw.active ? -state.time * 28 : 0;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(doorX, sy);
+      ctx.lineTo(doorX, doorY);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawEnvironmentalSwitches(m) {
     for (let i = 0; i < activeSwitches.length; i += 1) {
       const sw = activeSwitches[i];
@@ -1260,7 +1313,8 @@
       }
     }
 
-    // 3b. Environmental switches, reusable 4-color keys & collection animations
+    // 3b. Environmental switches, conduits, reusable 4-color keys & collection animations
+    drawSwitchConduits(m);
     drawEnvironmentalSwitches(m);
     for (let i = 0; i < activeKeys.length; i += 1) {
       drawColorKeyItem(activeKeys[i], m);
