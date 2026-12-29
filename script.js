@@ -43,14 +43,17 @@
 
   const LEVEL_TIME_LIMITS = {
     1: 60, // seconds for Level 1
-    2: 75, // seconds for Level 2
+    2: 65, // tighter countdown for Level 2
   };
+
+  const MAX_WRONG_ATTEMPTS = 3;
 
   const state = {
     screen: "title", // "title" | "playing"
     level: 1,
     score: 0,
     remainingSeconds: LEVEL_TIME_LIMITS[1],
+    attemptsLeft: MAX_WRONG_ATTEMPTS,
     lastDisplayedSecond: -1,
     hasKey: false,
     collectedKeys: new Set(),
@@ -100,10 +103,14 @@
   let activeKeys = [];
   const collectEffects = [];
 
-  // Controlled changing color requirement
-  const COLOR_CYCLE_INTERVAL = 5.0; // seconds between color shifts
+  // Controlled changing color requirement (faster in Level 2)
+  const LEVEL_CYCLE_INTERVALS = {
+    1: 5.0,
+    2: 3.5,
+  };
+  let colorCycleInterval = LEVEL_CYCLE_INTERVALS[1];
   let requiredColor = null; // "red" | "blue" | "green" | "yellow" | null (when unlocked)
-  let colorCycleTimer = COLOR_CYCLE_INTERVAL;
+  let colorCycleTimer = colorCycleInterval;
 
   // Color-matching feedback & anti-spam cooldown
   const feedback = {
@@ -167,12 +174,18 @@
     return activeKeys.filter((k) => !k.collected);
   }
 
+  function allSwitchesActive() {
+    return activeSwitches.every((sw) => sw.active);
+  }
+
   function advanceRequiredColor() {
     const remaining = getRemainingKeys();
     if (remaining.length === 0) {
       requiredColor = null;
       colorCycleTimer = 0;
-      vaultDoor.unlock();
+      if (allSwitchesActive()) {
+        vaultDoor.unlock();
+      }
       updateHud(true);
       return;
     }
@@ -185,7 +198,7 @@
       requiredColor = remaining[nextIdx].id;
     }
 
-    colorCycleTimer = COLOR_CYCLE_INTERVAL;
+    colorCycleTimer = colorCycleInterval;
     updateHud(true);
   }
 
@@ -247,11 +260,20 @@
   };
 
   function loadKeysForLevel(level) {
+    ROOM_MAP = LEVEL_MAPS[level] || LEVEL_MAPS[1];
+    colorCycleInterval = LEVEL_CYCLE_INTERVALS[level] || LEVEL_CYCLE_INTERVALS[1];
+
     const layout = LEVEL_KEY_LAYOUTS[level] || LEVEL_KEY_LAYOUTS[1];
     state.collectedKeys.clear();
     state.hasKey = false;
+    state.attemptsLeft = MAX_WRONG_ATTEMPTS;
     collectEffects.length = 0;
     vaultDoor.reset(14, 4);
+
+    activeSwitches = (LEVEL_SWITCHES[level] || []).map((sw) => ({
+      ...sw,
+      active: false,
+    }));
 
     activeKeys = layout.map((item) => {
       const def = KEY_DEFINITIONS[item.id];
@@ -264,7 +286,7 @@
     });
 
     requiredColor = activeKeys.length > 0 ? activeKeys[0].id : null;
-    colorCycleTimer = COLOR_CYCLE_INTERVAL;
+    colorCycleTimer = colorCycleInterval;
   }
 
   function spawnKeyCollectEffect(col, row, color) {
@@ -456,17 +478,44 @@
   const ROOM_ROWS = 9;
 
   // 0 = floor, 1 = wall, 2 = pillar/block, 3 = player start, 4 = key pedestal, 5 = locked door
-  const ROOM_MAP = [
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 3, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 5, 1],
-    [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-  ];
+  const LEVEL_MAPS = {
+    // Level 1: Beginner-friendly open vault
+    1: [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+      [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 1],
+      [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+    // Level 2: Tighter vault maze with central dividers
+    2: [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+      [1, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 2, 0, 1],
+      [1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 1],
+      [1, 0, 3, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 5, 1],
+      [1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 1],
+      [1, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 2, 0, 1],
+      [1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    ],
+  };
+
+  let ROOM_MAP = LEVEL_MAPS[1];
+
+  // Environmental switches (pressure plates) per level
+  const LEVEL_SWITCHES = {
+    1: [],
+    2: [
+      { id: "sw1", col: 3, row: 1, label: "SW1" },
+      { id: "sw2", col: 3, row: 7, label: "SW2" },
+    ],
+  };
+  let activeSwitches = [];
 
   // Decorative wall sconce lights in tile coordinates
   const WALL_LIGHTS = [
@@ -905,16 +954,42 @@
       }
     }
 
-    // 2. Reject incorrect match once per cooldown (prevent repeated processing)
+    // 1b. Check environmental switches (Level 2)
+    for (let i = 0; i < activeSwitches.length; i += 1) {
+      const sw = activeSwitches[i];
+      if (sw.active) continue;
+      if (rectsOverlap(playerBox, getTileRect(sw.col, sw.row))) {
+        sw.active = true;
+        awardPoints(`lvl${state.level}-sw-${sw.id}`, 75);
+        spawnKeyCollectEffect(sw.col, sw.row, "#a855f7");
+        const keysDone = state.collectedKeys.size === activeKeys.length;
+        if (keysDone && allSwitchesActive()) {
+          vaultDoor.unlock();
+          showFeedback("ALL SWITCHES & KEYS READY — DOOR OPEN!", "#34d399", 1.8);
+        } else {
+          showFeedback(`${sw.label} ACTIVATED! +75`, "#c084fc", 1.2);
+        }
+        updateHud(true);
+      }
+    }
+
+    // 2. Reject incorrect match once per cooldown (resource limit on mistakes)
     if (touchingWrongKey && (lastRejectedKeyId !== touchingWrongKey.id || rejectCooldown <= 0)) {
       lastRejectedKeyId = touchingWrongKey.id;
       rejectCooldown = 1.1;
       const needed = requiredColor ? KEY_DEFINITIONS[requiredColor].label : "NEXT";
-      showFeedback(`WRONG COLOR — NEED ${needed}!`, "#fb7185", 1.2);
+      state.attemptsLeft = Math.max(0, state.attemptsLeft - 1);
+      if (state.attemptsLeft <= 0) {
+        state.gameOver = true;
+        showFeedback("OUT OF ATTEMPTS! GAME OVER — Press Restart", "#fb7185", 999);
+      } else {
+        showFeedback(`WRONG COLOR — NEED ${needed}! (${state.attemptsLeft} left)`, "#fb7185", 1.2);
+      }
     }
 
     // 3. Check unlocked vault door interaction (prevent progression before all objectives complete)
-    const objectiveComplete = activeKeys.length > 0 && state.collectedKeys.size === activeKeys.length;
+    const objectiveComplete =
+      activeKeys.length > 0 && state.collectedKeys.size === activeKeys.length && allSwitchesActive();
     if (!vaultDoor.locked && objectiveComplete && !state.roomCleared) {
       const doorBox = getTileRect(vaultDoor.col, vaultDoor.row);
       if (rectsOverlap(playerBox, doorBox)) {
@@ -1050,6 +1125,48 @@
     ctx.restore();
   }
 
+  function drawEnvironmentalSwitches(m) {
+    for (let i = 0; i < activeSwitches.length; i += 1) {
+      const sw = activeSwitches[i];
+      const cx = m.originX + (sw.col + 0.5) * m.tile;
+      const cy = m.originY + (sw.row + 0.5) * m.tile;
+      const r = m.tile * 0.34;
+
+      ctx.save();
+      ctx.fillStyle = sw.active ? "rgba(52, 211, 153, 0.25)" : "rgba(168, 85, 247, 0.2)";
+      ctx.strokeStyle = sw.active ? "#34d399" : "#a855f7";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - r, cy - r, r * 2, r * 2, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = sw.active ? "#a7f3d0" : "#e9d5ff";
+      ctx.font = `700 ${Math.max(8, Math.floor(m.tile * 0.16))}px "Inter", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(sw.active ? "ON" : sw.label, cx, cy);
+      ctx.restore();
+    }
+  }
+
+  function drawLevel2Objectives(m) {
+    if (state.level !== 2 || state.screen !== "playing" || state.roomCleared) return;
+    const swDone = activeSwitches.filter((s) => s.active).length;
+    const text = vaultDoor.locked
+      ? `LEVEL 2: Keys ${state.collectedKeys.size}/${activeKeys.length} • Switches ${swDone}/${activeSwitches.length} • Attempts ${state.attemptsLeft}`
+      : "DOOR UNLOCKED — Enter the portal to beat COLOR VAULT!";
+    const cx = m.originX + m.roomW / 2;
+    const cy = m.originY + m.roomH - m.tile * 0.5;
+    ctx.save();
+    ctx.font = `600 ${Math.max(10, Math.floor(m.tile * 0.21))}px "Inter", sans-serif`;
+    ctx.fillStyle = vaultDoor.locked ? "rgba(226, 232, 240, 0.9)" : "#6ee7b7";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, cy);
+    ctx.restore();
+  }
+
   function drawLevel1Guidance(m) {
     if (state.level !== 1 || state.screen !== "playing" || state.roomCleared) {
       return;
@@ -1143,11 +1260,13 @@
       }
     }
 
-    // 3b. Reusable 4-color keys & collection animations
+    // 3b. Environmental switches, reusable 4-color keys & collection animations
+    drawEnvironmentalSwitches(m);
     for (let i = 0; i < activeKeys.length; i += 1) {
       drawColorKeyItem(activeKeys[i], m);
     }
     drawLevel1Guidance(m);
+    drawLevel2Objectives(m);
     drawCollectEffects(m);
 
     // 4. Player character
