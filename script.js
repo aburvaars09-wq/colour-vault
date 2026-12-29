@@ -158,7 +158,7 @@
     if (remaining.length === 0) {
       requiredColor = null;
       colorCycleTimer = 0;
-      state.hasKey = true;
+      vaultDoor.unlock();
       updateHud(true);
       return;
     }
@@ -200,11 +200,44 @@
     }
   }
 
+  // ------------------------------------------------------------------------
+  // Reusable Vault Door System (supports both levels)
+  // ------------------------------------------------------------------------
+  const vaultDoor = {
+    col: 14,
+    row: 4,
+    locked: true,
+    unlockProgress: 0, // 0 = closed, 1 = fully open
+    isUnlocking: false,
+    reset(col = 14, row = 4) {
+      this.col = col;
+      this.row = row;
+      this.locked = true;
+      this.unlockProgress = 0;
+      this.isUnlocking = false;
+    },
+    unlock() {
+      if (!this.locked) return;
+      this.locked = false;
+      this.isUnlocking = true;
+      state.hasKey = true;
+    },
+    update(dt) {
+      if (this.isUnlocking && this.unlockProgress < 1) {
+        this.unlockProgress = Math.min(1, this.unlockProgress + dt * 1.8);
+        if (this.unlockProgress >= 1) {
+          this.isUnlocking = false;
+        }
+      }
+    },
+  };
+
   function loadKeysForLevel(level) {
     const layout = LEVEL_KEY_LAYOUTS[level] || LEVEL_KEY_LAYOUTS[1];
     state.collectedKeys.clear();
     state.hasKey = false;
     collectEffects.length = 0;
+    vaultDoor.reset(14, 4);
 
     activeKeys = layout.map((item) => {
       const def = KEY_DEFINITIONS[item.id];
@@ -610,37 +643,72 @@
   function drawLockedDoor(x, y, size) {
     const cx = x + size / 2;
     const cy = y + size / 2;
-    const unlocked = state.hasKey;
+    const unlocked = !vaultDoor.locked;
+    const openOffset = vaultDoor.unlockProgress * (size * 0.44);
 
     // Ambient lock glow
-    const glow = ctx.createRadialGradient(cx, cy, size * 0.1, cx, cy, size * 0.95);
-    glow.addColorStop(0, unlocked ? "rgba(52, 211, 153, 0.42)" : "rgba(245, 196, 81, 0.35)");
-    glow.addColorStop(0.6, unlocked ? "rgba(34, 211, 238, 0.16)" : "rgba(34, 211, 238, 0.12)");
+    const glow = ctx.createRadialGradient(cx, cy, size * 0.1, cx, cy, size * 1.05);
+    glow.addColorStop(0, unlocked ? "rgba(52, 211, 153, 0.48)" : "rgba(245, 196, 81, 0.35)");
+    glow.addColorStop(0.6, unlocked ? "rgba(34, 211, 238, 0.2)" : "rgba(34, 211, 238, 0.12)");
     glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(x - size * 0.5, y - size * 0.5, size * 2, size * 2);
 
-    // Door panel
-    ctx.fillStyle = unlocked ? "#0f2922" : "#1b2036";
+    // Dark portal interior revealed as the door slides open
+    ctx.fillStyle = unlocked ? "#052e23" : "#111626";
     ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+
+    if (unlocked && vaultDoor.unlockProgress > 0.15) {
+      const portalGlow = ctx.createRadialGradient(cx, cy, 2, cx, cy, size * 0.45);
+      portalGlow.addColorStop(0, "rgba(52, 211, 153, 0.85)");
+      portalGlow.addColorStop(1, "rgba(16, 185, 129, 0)");
+      ctx.fillStyle = portalGlow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Animated sliding double vault panels
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 2, y + 2, size - 4, size - 4);
+    ctx.clip();
+
+    const halfW = (size - 4) / 2;
+    ctx.fillStyle = unlocked ? "#0f2922" : "#1b2036";
+    ctx.fillRect(x + 2 - openOffset, y + 2, halfW, size - 4);
+    ctx.fillRect(cx + openOffset, y + 2, halfW, size - 4);
+
+    // Seam line when closed
+    if (vaultDoor.unlockProgress < 0.05) {
+      ctx.strokeStyle = "#f5c451";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, y + 3);
+      ctx.lineTo(cx, y + size - 3);
+      ctx.stroke();
+
+      // Keyhole icon while locked
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy - size * 0.05, size * 0.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath();
+      ctx.moveTo(cx - size * 0.05, cy + size * 0.05);
+      ctx.lineTo(cx + size * 0.05, cy + size * 0.05);
+      ctx.lineTo(cx + size * 0.03, cy + size * 0.22);
+      ctx.lineTo(cx - size * 0.03, cy + size * 0.22);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Outer door frame
     ctx.strokeStyle = unlocked ? "#34d399" : "#f5c451";
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x + 3, y + 3, size - 6, size - 6);
-
-    // Lock bar & keyhole
-    ctx.strokeStyle = unlocked ? "#34d399" : "#22d3ee";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy - size * 0.05, size * 0.12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = unlocked ? "#34d399" : "#22d3ee";
-    ctx.beginPath();
-    ctx.moveTo(cx - size * 0.05, cy + size * 0.05);
-    ctx.lineTo(cx + size * 0.05, cy + size * 0.05);
-    ctx.lineTo(cx + size * 0.03, cy + size * 0.22);
-    ctx.lineTo(cx - size * 0.03, cy + size * 0.22);
-    ctx.closePath();
-    ctx.fill();
 
     // Label
     ctx.fillStyle = unlocked ? "rgba(167, 243, 208, 0.95)" : "rgba(253, 230, 138, 0.95)";
@@ -755,9 +823,9 @@
       return true;
     }
     const cell = ROOM_MAP[row][col];
-    // 1 = outer wall, 2 = environmental pillar/block, 5 = locked door (solid until key collected)
+    // 1 = outer wall, 2 = environmental pillar/block, 5 = vault door (solid while locked)
     if (cell === 1 || cell === 2) return true;
-    if (cell === 5 && !state.hasKey) return true;
+    if (cell === 5 && vaultDoor.locked) return true;
     return false;
   }
 
@@ -820,18 +888,21 @@
       showFeedback(`WRONG COLOR — NEED ${needed}!`, "#fb7185", 1.2);
     }
 
-    // 3. Check unlocked door
-    for (let r = 0; r < ROOM_ROWS; r += 1) {
-      for (let c = 0; c < ROOM_COLS; c += 1) {
-        if (ROOM_MAP[r][c] === 5 && state.hasKey && !state.roomCleared) {
-          if (rectsOverlap(playerBox, getTileRect(c, r))) {
-            state.roomCleared = true;
-            state.score += 250;
-            state.level += 1;
-            showFeedback("VAULT CLEARED! +250", "#f5c451", 2.0);
-            updateHud(true);
-          }
+    // 3. Check unlocked vault door interaction
+    if (!vaultDoor.locked && !state.roomCleared) {
+      const doorBox = getTileRect(vaultDoor.col, vaultDoor.row);
+      if (rectsOverlap(playerBox, doorBox)) {
+        state.score += 250;
+        if (state.level === 1) {
+          state.level = 2;
+          loadKeysForLevel(2);
+          player.reset();
+          showFeedback("LEVEL 2 — NEW VAULT!", "#34d399", 2.0);
+        } else {
+          state.roomCleared = true;
+          showFeedback("VAULT MASTER! YOU WIN! +250", "#f5c451", 3.0);
         }
+        updateHud(true);
       }
     }
   }
@@ -1028,6 +1099,7 @@
     state.time += dt;
     updateCollectEffects(dt);
     updateFeedback(dt);
+    vaultDoor.update(dt);
     updateColorCycle(dt);
     updatePlayer(dt);
 
