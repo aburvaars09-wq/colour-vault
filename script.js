@@ -19,6 +19,11 @@
   const victoryScore = document.getElementById("victory-score");
   const victoryContinueButton = document.getElementById("victory-continue-button");
   const victoryRestartButton = document.getElementById("victory-restart-button");
+  const gameoverScreen = document.getElementById("gameover-screen");
+  const gameoverMessage = document.getElementById("gameover-message");
+  const gameoverLevel = document.getElementById("gameover-level");
+  const gameoverScore = document.getElementById("gameover-score");
+  const gameoverRestartButton = document.getElementById("gameover-restart-button");
   const playButton = document.getElementById("play-button");
   const overlayPlayButton = document.getElementById("overlay-play-button");
   const instructionsButton = document.getElementById("instructions-button");
@@ -1002,8 +1007,7 @@
       if (state.level === 2) {
         state.attemptsLeft = Math.max(0, state.attemptsLeft - 1);
         if (state.attemptsLeft <= 0) {
-          state.gameOver = true;
-          showFeedback("OUT OF ATTEMPTS! GAME OVER — Press Restart", "#fb7185", 999);
+          triggerGameOver("Out of attempts! The vault locked down.");
         } else if (state.attemptsLeft === 1) {
           showFeedback(`LOW ATTEMPTS! NEED ${needed}! (1 left)`, "#f5c451", 1.5);
         } else {
@@ -1381,8 +1385,7 @@
     if (state.screen === "playing" && !state.levelPaused && !state.roomCleared && !state.gameOver) {
       state.remainingSeconds = Math.max(0, state.remainingSeconds - dt);
       if (state.remainingSeconds <= 0) {
-        state.gameOver = true;
-        showFeedback("TIME UP! GAME OVER — Press Restart", "#fb7185", 999);
+        triggerGameOver("Time ran out before the vault opened!");
       }
       updateHud();
     }
@@ -1459,6 +1462,31 @@
     victoryScreen.setAttribute("aria-hidden", "true");
   }
 
+  function triggerGameOver(reason) {
+    if (state.gameOver || state.roomCleared) return; // prevent multiple game over screens
+    state.gameOver = true;
+    state.levelPaused = true;
+    player.vx = 0;
+    player.vy = 0;
+    pressedKeys.clear();
+
+    if (gameoverMessage) gameoverMessage.textContent = reason;
+    if (gameoverLevel) gameoverLevel.textContent = String(state.level);
+    if (gameoverScore) gameoverScore.textContent = String(state.score);
+    if (gameoverScreen) {
+      gameoverScreen.classList.remove("hidden");
+      gameoverScreen.setAttribute("aria-hidden", "false");
+    }
+    playTone(220, 110, 0.35, "sawtooth");
+    updateHud(true);
+  }
+
+  function hideGameOverScreen() {
+    if (!gameoverScreen) return;
+    gameoverScreen.classList.add("hidden");
+    gameoverScreen.setAttribute("aria-hidden", "true");
+  }
+
   function continueToLevel2() {
     hideVictoryScreen();
     state.levelPaused = false;
@@ -1480,6 +1508,7 @@
 
   function handleRestart() {
     hideVictoryScreen();
+    hideGameOverScreen();
     state.level = 1;
     state.score = 0;
     state.awardedObjectives.clear();
@@ -1518,6 +1547,7 @@
     overlayPlayButton?.addEventListener("click", handlePlay);
     victoryContinueButton?.addEventListener("click", continueToLevel2);
     victoryRestartButton?.addEventListener("click", handleRestart);
+    gameoverRestartButton?.addEventListener("click", handleRestart);
     restartButton?.addEventListener("click", handleRestart);
     instructionsButton?.addEventListener("click", openInstructions);
     overlayInstructionsButton?.addEventListener("click", openInstructions);
