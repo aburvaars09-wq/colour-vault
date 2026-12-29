@@ -22,6 +22,7 @@
   const levelDisplay = document.getElementById("level-display");
   const scoreDisplay = document.getElementById("score-display");
   const timerDisplay = document.getElementById("timer-display");
+  const requiredColorDisplay = document.getElementById("required-color-display");
   const keySlotElements = document.querySelectorAll("#keys-display .key-slot");
 
   const instructionsModal = document.getElementById("instructions-modal");
@@ -85,6 +86,62 @@
   let activeKeys = [];
   const collectEffects = [];
 
+  // Controlled changing color requirement
+  const COLOR_CYCLE_INTERVAL = 5.0; // seconds between color shifts
+  let requiredColor = null; // "red" | "blue" | "green" | "yellow" | null (when unlocked)
+  let colorCycleTimer = COLOR_CYCLE_INTERVAL;
+
+  function getRemainingKeys() {
+    return activeKeys.filter((k) => !k.collected);
+  }
+
+  function advanceRequiredColor() {
+    const remaining = getRemainingKeys();
+    if (remaining.length === 0) {
+      requiredColor = null;
+      colorCycleTimer = 0;
+      state.hasKey = true;
+      updateHud(true);
+      return;
+    }
+
+    if (remaining.length === 1) {
+      requiredColor = remaining[0].id;
+    } else {
+      const currentIdx = remaining.findIndex((k) => k.id === requiredColor);
+      const nextIdx = (currentIdx + 1) % remaining.length;
+      requiredColor = remaining[nextIdx].id;
+    }
+
+    colorCycleTimer = COLOR_CYCLE_INTERVAL;
+    updateHud(true);
+  }
+
+  function updateColorCycle(dt) {
+    if (state.screen !== "playing" || state.hasKey || state.roomCleared) {
+      return;
+    }
+
+    const remaining = getRemainingKeys();
+    if (remaining.length === 0) {
+      requiredColor = null;
+      state.hasKey = true;
+      updateHud(true);
+      return;
+    }
+
+    // Safety guard: prevent invalid/already-collected required color
+    if (!requiredColor || state.collectedKeys.has(requiredColor)) {
+      advanceRequiredColor();
+      return;
+    }
+
+    colorCycleTimer -= dt;
+    if (colorCycleTimer <= 0) {
+      advanceRequiredColor();
+    }
+  }
+
   function loadKeysForLevel(level) {
     const layout = LEVEL_KEY_LAYOUTS[level] || LEVEL_KEY_LAYOUTS[1];
     state.collectedKeys.clear();
@@ -100,6 +157,9 @@
         collected: false,
       };
     });
+
+    requiredColor = activeKeys.length > 0 ? activeKeys[0].id : null;
+    colorCycleTimer = COLOR_CYCLE_INTERVAL;
   }
 
   function spawnKeyCollectEffect(col, row, color) {
@@ -181,6 +241,16 @@
       const id = slot.getAttribute("data-key");
       slot.classList.toggle("collected", state.collectedKeys.has(id));
     });
+    if (requiredColorDisplay) {
+      if (state.hasKey || !requiredColor) {
+        requiredColorDisplay.textContent = "OPEN";
+        requiredColorDisplay.setAttribute("data-color", "open");
+      } else {
+        const def = KEY_DEFINITIONS[requiredColor];
+        requiredColorDisplay.textContent = def ? def.label : "NONE";
+        requiredColorDisplay.setAttribute("data-color", requiredColor);
+      }
+    }
   }
 
   // ------------------------------------------------------------------------
@@ -430,6 +500,19 @@
 
     const bob = Math.sin(state.time * 3 + keyObj.col) * (size * 0.05);
     const glowR = size * 0.58;
+    const isTarget = !state.hasKey && requiredColor === keyObj.id;
+
+    // Highlight ring on the currently required key
+    if (isTarget) {
+      const pulseR = size * (0.42 + 0.08 * Math.sin(state.time * 6));
+      ctx.save();
+      ctx.strokeStyle = keyObj.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Key glow
     const glow = ctx.createRadialGradient(cx, cy + bob, 2, cx, cy + bob, glowR);
@@ -640,10 +723,11 @@
   function checkInteractiveCollisions() {
     const playerBox = getPlayerRect(player.col, player.row);
 
-    // 1. Check 4-color keys (prevent collecting the same key repeatedly)
+    // 1. Check 4-color keys (only collect when matching the required color)
     for (let i = 0; i < activeKeys.length; i += 1) {
       const keyObj = activeKeys[i];
       if (keyObj.collected) continue;
+      if (requiredColor && keyObj.id !== requiredColor) continue;
 
       const keyBox = getTileRect(keyObj.col, keyObj.row);
       if (rectsOverlap(playerBox, keyBox)) {
@@ -652,11 +736,8 @@
         state.score += 100;
         spawnKeyCollectEffect(keyObj.col, keyObj.row, keyObj.color);
 
-        // Unlock door when all keys in the level are collected
-        if (state.collectedKeys.size === activeKeys.length) {
-          state.hasKey = true;
-        }
-        updateHud(true);
+        // Immediately update the required color or unlock the door
+        advanceRequiredColor();
       }
     }
 
@@ -863,6 +944,7 @@
   function update(dt) {
     state.time += dt;
     updateCollectEffects(dt);
+    updateColorCycle(dt);
     updatePlayer(dt);
 
     if (state.screen === "playing") {
