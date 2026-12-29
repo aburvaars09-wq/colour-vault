@@ -347,6 +347,16 @@ body::before {
   text-shadow: 0 0 12px rgba(52, 211, 153, 0.7);
 }
 
+/* Puzzle Progress Card */
+.stat-progress {
+  min-width: 96px;
+}
+
+.stat-progress .stat-value {
+  color: var(--accent-purple);
+  text-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+}
+
 /* ==========================================================================
    2. Main Canvas Stage
    ========================================================================== */

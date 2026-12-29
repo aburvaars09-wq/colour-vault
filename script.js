@@ -23,6 +23,7 @@
   const scoreDisplay = document.getElementById("score-display");
   const timerDisplay = document.getElementById("timer-display");
   const requiredColorDisplay = document.getElementById("required-color-display");
+  const progressDisplay = document.getElementById("progress-display");
   const keySlotElements = document.querySelectorAll("#keys-display .key-slot");
 
   const instructionsModal = document.getElementById("instructions-modal");
@@ -53,6 +54,7 @@
     lastDisplayedSecond: -1,
     hasKey: false,
     collectedKeys: new Set(),
+    awardedObjectives: new Set(), // prevents duplicate score rewards
     level1Completed: false,
     roomCleared: false,
     gameOver: false,
@@ -332,6 +334,14 @@
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }
 
+  function awardPoints(objectiveId, points) {
+    if (state.awardedObjectives.has(objectiveId)) return false;
+    state.awardedObjectives.add(objectiveId);
+    state.score += points;
+    updateHud(true);
+    return true;
+  }
+
   function updateHud(force = false) {
     const wholeSeconds = Math.max(0, Math.ceil(state.remainingSeconds));
     if (levelDisplay) levelDisplay.textContent = String(state.level);
@@ -339,6 +349,9 @@
     if (timerDisplay && (force || wholeSeconds !== state.lastDisplayedSecond)) {
       state.lastDisplayedSecond = wholeSeconds;
       timerDisplay.textContent = formatTime(wholeSeconds);
+    }
+    if (progressDisplay) {
+      progressDisplay.textContent = `${state.collectedKeys.size}/${activeKeys.length}`;
     }
     keySlotElements.forEach((slot) => {
       const id = slot.getAttribute("data-key");
@@ -872,10 +885,10 @@
 
       const isMatch = !requiredColor || keyObj.id === requiredColor;
       if (isMatch) {
-        // Accept correct match
+        // Accept correct match (guarded against duplicate score rewards)
         keyObj.collected = true;
         state.collectedKeys.add(keyObj.id);
-        state.score += 100;
+        awardPoints(`lvl${state.level}-key-${keyObj.id}`, 100);
         lastRejectedKeyId = null;
         rejectCooldown = 0;
         spawnKeyCollectEffect(keyObj.col, keyObj.row, keyObj.color);
@@ -905,7 +918,7 @@
     if (!vaultDoor.locked && objectiveComplete && !state.roomCleared) {
       const doorBox = getTileRect(vaultDoor.col, vaultDoor.row);
       if (rectsOverlap(playerBox, doorBox)) {
-        state.score += 250;
+        awardPoints(`lvl${state.level}-door`, 250);
         if (state.level === 1) {
           state.level1Completed = true;
           state.level = 2;
@@ -1233,6 +1246,7 @@
   function handleRestart() {
     state.level = 1;
     state.score = 0;
+    state.awardedObjectives.clear();
     state.level1Completed = false;
     state.roomCleared = false;
     state.gameOver = false;
