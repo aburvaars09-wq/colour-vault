@@ -22,6 +22,7 @@
   const levelDisplay = document.getElementById("level-display");
   const scoreDisplay = document.getElementById("score-display");
   const timerDisplay = document.getElementById("timer-display");
+  const keySlotElements = document.querySelectorAll("#keys-display .key-slot");
 
   const instructionsModal = document.getElementById("instructions-modal");
   const closeInstructions = document.getElementById("close-instructions");
@@ -45,6 +46,7 @@
     elapsedSeconds: 0,
     lastDisplayedSecond: -1,
     hasKey: false,
+    collectedKeys: new Set(),
     roomCleared: false,
     width: 0,
     height: 0,
@@ -54,6 +56,101 @@
     lastTimestamp: 0,
     isRunning: false,
   };
+
+  // ------------------------------------------------------------------------
+  // Reusable 4-Color Key System (red, blue, green, yellow)
+  // ------------------------------------------------------------------------
+  const KEY_DEFINITIONS = {
+    red: { id: "red", name: "Red Key", color: "#ef4444", glow: "rgba(239, 68, 68, 0.48)", label: "RED" },
+    blue: { id: "blue", name: "Blue Key", color: "#3b82f6", glow: "rgba(59, 130, 246, 0.48)", label: "BLUE" },
+    green: { id: "green", name: "Green Key", color: "#22c55e", glow: "rgba(34, 197, 94, 0.48)", label: "GREEN" },
+    yellow: { id: "yellow", name: "Yellow Key", color: "#facc15", glow: "rgba(250, 204, 21, 0.48)", label: "YELLOW" },
+  };
+
+  const LEVEL_KEY_LAYOUTS = {
+    1: [
+      { id: "red", col: 4, row: 2 },
+      { id: "blue", col: 11, row: 2 },
+      { id: "green", col: 4, row: 6 },
+      { id: "yellow", col: 11, row: 6 },
+    ],
+    2: [
+      { id: "red", col: 5, row: 1 },
+      { id: "blue", col: 12, row: 2 },
+      { id: "green", col: 5, row: 7 },
+      { id: "yellow", col: 12, row: 6 },
+    ],
+  };
+
+  let activeKeys = [];
+  const collectEffects = [];
+
+  function loadKeysForLevel(level) {
+    const layout = LEVEL_KEY_LAYOUTS[level] || LEVEL_KEY_LAYOUTS[1];
+    state.collectedKeys.clear();
+    state.hasKey = false;
+    collectEffects.length = 0;
+
+    activeKeys = layout.map((item) => {
+      const def = KEY_DEFINITIONS[item.id];
+      return {
+        ...def,
+        col: item.col,
+        row: item.row,
+        collected: false,
+      };
+    });
+  }
+
+  function spawnKeyCollectEffect(col, row, color) {
+    collectEffects.push({
+      col: col + 0.5,
+      row: row + 0.5,
+      color,
+      age: 0,
+      duration: 0.6,
+    });
+  }
+
+  function updateCollectEffects(dt) {
+    for (let i = collectEffects.length - 1; i >= 0; i -= 1) {
+      collectEffects[i].age += dt;
+      if (collectEffects[i].age >= collectEffects[i].duration) {
+        collectEffects.splice(i, 1);
+      }
+    }
+  }
+
+  function drawCollectEffects(m) {
+    for (let i = 0; i < collectEffects.length; i += 1) {
+      const fx = collectEffects[i];
+      const progress = fx.age / fx.duration;
+      const alpha = 1 - progress;
+      const cx = m.originX + fx.col * m.tile;
+      const cy = m.originY + fx.row * m.tile;
+      const radius = m.tile * (0.25 + progress * 0.95);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = Math.max(1.5, 4 * alpha);
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rising sparkle burst
+      for (let s = 0; s < 6; s += 1) {
+        const angle = (Math.PI * 2 * s) / 6 + progress * 1.4;
+        const px = cx + Math.cos(angle) * radius * 0.85;
+        const py = cy + Math.sin(angle) * radius * 0.85 - progress * m.tile * 0.25;
+        ctx.fillStyle = fx.color;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(1.5, m.tile * 0.06 * alpha), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
 
   // Subtle ambient vault orbs for background depth
   const ambientOrbs = [
@@ -80,6 +177,10 @@
       state.lastDisplayedSecond = wholeSeconds;
       timerDisplay.textContent = formatTime(wholeSeconds);
     }
+    keySlotElements.forEach((slot) => {
+      const id = slot.getAttribute("data-key");
+      slot.classList.toggle("collected", state.collectedKeys.has(id));
+    });
   }
 
   // ------------------------------------------------------------------------
@@ -309,61 +410,60 @@
     ctx.fillText("START", cx, cy + size * 0.62);
   }
 
-  function drawColorKey(cx, cy, size) {
-    // Always draw the pedestal base
+  function drawColorKeyItem(keyObj, m) {
+    const cx = m.originX + (keyObj.col + 0.5) * m.tile;
+    const cy = m.originY + (keyObj.row + 0.5) * m.tile;
+    const size = m.tile;
+
+    // Pedestal base
     ctx.fillStyle = "#1d2540";
-    ctx.strokeStyle = state.hasKey ? "rgba(52, 211, 153, 0.55)" : "rgba(34, 211, 238, 0.55)";
+    ctx.strokeStyle = keyObj.collected ? "rgba(148, 179, 255, 0.25)" : keyObj.color;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, size * 0.34, 0, Math.PI * 2);
+    ctx.arc(cx, cy, size * 0.32, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    if (state.hasKey) {
-      ctx.fillStyle = "rgba(167, 243, 208, 0.7)";
-      ctx.font = `600 ${Math.max(8, Math.floor(size * 0.16))}px "Inter", sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillText("TAKEN", cx, cy + size * 0.62);
+    if (keyObj.collected) {
       return;
     }
 
-    const bob = Math.sin(state.time * 3) * (size * 0.05);
-    const glowR = size * 0.62;
+    const bob = Math.sin(state.time * 3 + keyObj.col) * (size * 0.05);
+    const glowR = size * 0.58;
 
     // Key glow
     const glow = ctx.createRadialGradient(cx, cy + bob, 2, cx, cy + bob, glowR);
-    glow.addColorStop(0, "rgba(34, 211, 238, 0.45)");
-    glow.addColorStop(1, "rgba(34, 211, 238, 0)");
+    glow.addColorStop(0, keyObj.glow);
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(cx, cy + bob, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Simple geometric key icon (cyan)
+    // Geometric key icon
     ctx.save();
     ctx.translate(cx, cy + bob);
     ctx.rotate(-Math.PI / 6);
-    ctx.strokeStyle = "#22d3ee";
-    ctx.fillStyle = "#22d3ee";
+    ctx.strokeStyle = keyObj.color;
     ctx.lineWidth = Math.max(2, size * 0.06);
     ctx.beginPath();
-    ctx.arc(-size * 0.11, 0, size * 0.11, 0, Math.PI * 2);
+    ctx.arc(-size * 0.1, 0, size * 0.1, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(size * 0.24, 0);
-    ctx.moveTo(size * 0.15, 0);
-    ctx.lineTo(size * 0.15, size * 0.09);
-    ctx.moveTo(size * 0.22, 0);
-    ctx.lineTo(size * 0.22, size * 0.07);
+    ctx.lineTo(size * 0.22, 0);
+    ctx.moveTo(size * 0.14, 0);
+    ctx.lineTo(size * 0.14, size * 0.08);
+    ctx.moveTo(size * 0.2, 0);
+    ctx.lineTo(size * 0.2, size * 0.06);
     ctx.stroke();
     ctx.restore();
 
     // Label
-    ctx.fillStyle = "rgba(165, 243, 252, 0.9)";
-    ctx.font = `600 ${Math.max(9, Math.floor(size * 0.18))}px "Inter", sans-serif`;
+    ctx.fillStyle = keyObj.color;
+    ctx.font = `700 ${Math.max(8, Math.floor(size * 0.15))}px "Inter", sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText("KEY", cx, cy + size * 0.62);
+    ctx.fillText(keyObj.label, cx, cy + size * 0.58);
   }
 
   function drawLockedDoor(x, y, size) {
@@ -540,24 +640,36 @@
   function checkInteractiveCollisions() {
     const playerBox = getPlayerRect(player.col, player.row);
 
+    // 1. Check 4-color keys (prevent collecting the same key repeatedly)
+    for (let i = 0; i < activeKeys.length; i += 1) {
+      const keyObj = activeKeys[i];
+      if (keyObj.collected) continue;
+
+      const keyBox = getTileRect(keyObj.col, keyObj.row);
+      if (rectsOverlap(playerBox, keyBox)) {
+        keyObj.collected = true;
+        state.collectedKeys.add(keyObj.id);
+        state.score += 100;
+        spawnKeyCollectEffect(keyObj.col, keyObj.row, keyObj.color);
+
+        // Unlock door when all keys in the level are collected
+        if (state.collectedKeys.size === activeKeys.length) {
+          state.hasKey = true;
+        }
+        updateHud(true);
+      }
+    }
+
+    // 2. Check unlocked door
     for (let r = 0; r < ROOM_ROWS; r += 1) {
       for (let c = 0; c < ROOM_COLS; c += 1) {
-        const cell = ROOM_MAP[r][c];
-        const tileBox = getTileRect(c, r);
-
-        // Player & color key
-        if (cell === 4 && !state.hasKey && rectsOverlap(playerBox, tileBox)) {
-          state.hasKey = true;
-          state.score += 100;
-          updateHud(true);
-        }
-
-        // Player & unlocked door
-        if (cell === 5 && state.hasKey && !state.roomCleared && rectsOverlap(playerBox, tileBox)) {
-          state.roomCleared = true;
-          state.score += 250;
-          state.level += 1;
-          updateHud(true);
+        if (ROOM_MAP[r][c] === 5 && state.hasKey && !state.roomCleared) {
+          if (rectsOverlap(playerBox, getTileRect(c, r))) {
+            state.roomCleared = true;
+            state.score += 250;
+            state.level += 1;
+            updateHud(true);
+          }
         }
       }
     }
@@ -718,10 +830,15 @@
         const cy = y + m.tile / 2;
 
         if (cell === 3) drawPlayerStart(cx, cy, m.tile);
-        if (cell === 4) drawColorKey(cx, cy, m.tile);
         if (cell === 5) drawLockedDoor(x, y, m.tile);
       }
     }
+
+    // 3b. Reusable 4-color keys & collection animations
+    for (let i = 0; i < activeKeys.length; i += 1) {
+      drawColorKeyItem(activeKeys[i], m);
+    }
+    drawCollectEffects(m);
 
     // 4. Player character
     drawPlayer(m);
@@ -745,6 +862,7 @@
   // ------------------------------------------------------------------------
   function update(dt) {
     state.time += dt;
+    updateCollectEffects(dt);
     updatePlayer(dt);
 
     if (state.screen === "playing") {
@@ -808,9 +926,9 @@
     state.level = 1;
     state.score = 0;
     state.elapsedSeconds = 0;
-    state.hasKey = false;
     state.roomCleared = false;
     state.screen = "playing";
+    loadKeysForLevel(1);
     player.reset();
     titleScreen.classList.add("hidden");
     updateHud(true);
@@ -881,6 +999,7 @@
   }
 
   function init() {
+    loadKeysForLevel(state.level);
     bindEvents();
     updateHud(true);
     resizeCanvas();
