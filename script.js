@@ -91,6 +91,64 @@
   let requiredColor = null; // "red" | "blue" | "green" | "yellow" | null (when unlocked)
   let colorCycleTimer = COLOR_CYCLE_INTERVAL;
 
+  // Color-matching feedback & anti-spam cooldown
+  const feedback = {
+    text: "",
+    color: "#f5f7fc",
+    timer: 0,
+    duration: 1.4,
+  };
+  let lastRejectedKeyId = null;
+  let rejectCooldown = 0;
+
+  function showFeedback(text, color, duration = 1.4) {
+    feedback.text = text;
+    feedback.color = color;
+    feedback.timer = duration;
+    feedback.duration = duration;
+  }
+
+  function updateFeedback(dt) {
+    if (feedback.timer > 0) {
+      feedback.timer = Math.max(0, feedback.timer - dt);
+    }
+    if (rejectCooldown > 0) {
+      rejectCooldown = Math.max(0, rejectCooldown - dt);
+      if (rejectCooldown === 0) {
+        lastRejectedKeyId = null;
+      }
+    }
+  }
+
+  function drawFeedback(m) {
+    if (feedback.timer <= 0 || !feedback.text) return;
+    const alpha = Math.min(1, feedback.timer / 0.35);
+    const cx = m.originX + m.roomW / 2;
+    const cy = m.originY + m.tile * 0.52;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `700 ${Math.max(12, Math.floor(m.tile * 0.28))}px "Inter", sans-serif`;
+    const metrics = ctx.measureText(feedback.text);
+    const padX = 14;
+    const boxW = metrics.width + padX * 2;
+    const boxH = Math.max(24, m.tile * 0.52);
+
+    ctx.fillStyle = "rgba(10, 14, 28, 0.9)";
+    ctx.strokeStyle = feedback.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = feedback.color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(feedback.text, cx, cy);
+    ctx.restore();
+  }
+
   function getRemainingKeys() {
     return activeKeys.filter((k) => !k.collected);
   }
@@ -722,26 +780,47 @@
 
   function checkInteractiveCollisions() {
     const playerBox = getPlayerRect(player.col, player.row);
+    let touchingWrongKey = null;
 
-    // 1. Check 4-color keys (only collect when matching the required color)
+    // 1. Compare touched key color with requiredColor
     for (let i = 0; i < activeKeys.length; i += 1) {
       const keyObj = activeKeys[i];
       if (keyObj.collected) continue;
-      if (requiredColor && keyObj.id !== requiredColor) continue;
 
       const keyBox = getTileRect(keyObj.col, keyObj.row);
-      if (rectsOverlap(playerBox, keyBox)) {
+      if (!rectsOverlap(playerBox, keyBox)) continue;
+
+      const isMatch = !requiredColor || keyObj.id === requiredColor;
+      if (isMatch) {
+        // Accept correct match
         keyObj.collected = true;
         state.collectedKeys.add(keyObj.id);
         state.score += 100;
+        lastRejectedKeyId = null;
+        rejectCooldown = 0;
         spawnKeyCollectEffect(keyObj.col, keyObj.row, keyObj.color);
 
-        // Immediately update the required color or unlock the door
+        const done = state.collectedKeys.size === activeKeys.length;
+        showFeedback(
+          done ? "ALL KEYS COLLECTED — DOOR UNLOCKED!" : `${keyObj.label} MATCH! +100`,
+          done ? "#34d399" : keyObj.color
+        );
+
         advanceRequiredColor();
+      } else {
+        touchingWrongKey = keyObj;
       }
     }
 
-    // 2. Check unlocked door
+    // 2. Reject incorrect match once per cooldown (prevent repeated processing)
+    if (touchingWrongKey && (lastRejectedKeyId !== touchingWrongKey.id || rejectCooldown <= 0)) {
+      lastRejectedKeyId = touchingWrongKey.id;
+      rejectCooldown = 1.1;
+      const needed = requiredColor ? KEY_DEFINITIONS[requiredColor].label : "NEXT";
+      showFeedback(`WRONG COLOR — NEED ${needed}!`, "#fb7185", 1.2);
+    }
+
+    // 3. Check unlocked door
     for (let r = 0; r < ROOM_ROWS; r += 1) {
       for (let c = 0; c < ROOM_COLS; c += 1) {
         if (ROOM_MAP[r][c] === 5 && state.hasKey && !state.roomCleared) {
@@ -749,6 +828,7 @@
             state.roomCleared = true;
             state.score += 250;
             state.level += 1;
+            showFeedback("VAULT CLEARED! +250", "#f5c451", 2.0);
             updateHud(true);
           }
         }
@@ -926,6 +1006,9 @@
 
     // 5. Decorative vault wall lights
     drawWallLights(m);
+
+    // 6. Color-matching feedback banner
+    drawFeedback(m);
   }
 
   function renderScene() {
@@ -944,6 +1027,7 @@
   function update(dt) {
     state.time += dt;
     updateCollectEffects(dt);
+    updateFeedback(dt);
     updateColorCycle(dt);
     updatePlayer(dt);
 
