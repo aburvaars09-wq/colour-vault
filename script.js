@@ -44,6 +44,8 @@
     score: 0,
     elapsedSeconds: 0,
     lastDisplayedSecond: -1,
+    hasKey: false,
+    roomCleared: false,
     width: 0,
     height: 0,
     dpr: 1,
@@ -308,17 +310,25 @@
   }
 
   function drawColorKey(cx, cy, size) {
-    const bob = Math.sin(state.time * 3) * (size * 0.05);
-    const glowR = size * 0.62;
-
-    // Pedestal base
+    // Always draw the pedestal base
     ctx.fillStyle = "#1d2540";
-    ctx.strokeStyle = "rgba(34, 211, 238, 0.55)";
+    ctx.strokeStyle = state.hasKey ? "rgba(52, 211, 153, 0.55)" : "rgba(34, 211, 238, 0.55)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, size * 0.34, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    if (state.hasKey) {
+      ctx.fillStyle = "rgba(167, 243, 208, 0.7)";
+      ctx.font = `600 ${Math.max(8, Math.floor(size * 0.16))}px "Inter", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("TAKEN", cx, cy + size * 0.62);
+      return;
+    }
+
+    const bob = Math.sin(state.time * 3) * (size * 0.05);
+    const glowR = size * 0.62;
 
     // Key glow
     const glow = ctx.createRadialGradient(cx, cy + bob, 2, cx, cy + bob, glowR);
@@ -329,18 +339,16 @@
     ctx.arc(cx, cy + bob, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Simple geometric key icon (cyan + gold trim)
+    // Simple geometric key icon (cyan)
     ctx.save();
     ctx.translate(cx, cy + bob);
     ctx.rotate(-Math.PI / 6);
     ctx.strokeStyle = "#22d3ee";
     ctx.fillStyle = "#22d3ee";
     ctx.lineWidth = Math.max(2, size * 0.06);
-    // Key bow (ring)
     ctx.beginPath();
     ctx.arc(-size * 0.11, 0, size * 0.11, 0, Math.PI * 2);
     ctx.stroke();
-    // Key shaft & teeth
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(size * 0.24, 0);
@@ -361,29 +369,30 @@
   function drawLockedDoor(x, y, size) {
     const cx = x + size / 2;
     const cy = y + size / 2;
+    const unlocked = state.hasKey;
 
     // Ambient lock glow
     const glow = ctx.createRadialGradient(cx, cy, size * 0.1, cx, cy, size * 0.95);
-    glow.addColorStop(0, "rgba(245, 196, 81, 0.35)");
-    glow.addColorStop(0.6, "rgba(34, 211, 238, 0.12)");
+    glow.addColorStop(0, unlocked ? "rgba(52, 211, 153, 0.42)" : "rgba(245, 196, 81, 0.35)");
+    glow.addColorStop(0.6, unlocked ? "rgba(34, 211, 238, 0.16)" : "rgba(34, 211, 238, 0.12)");
     glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(x - size * 0.5, y - size * 0.5, size * 2, size * 2);
 
     // Door panel
-    ctx.fillStyle = "#1b2036";
+    ctx.fillStyle = unlocked ? "#0f2922" : "#1b2036";
     ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
-    ctx.strokeStyle = "#f5c451";
+    ctx.strokeStyle = unlocked ? "#34d399" : "#f5c451";
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x + 3, y + 3, size - 6, size - 6);
 
     // Lock bar & keyhole
-    ctx.strokeStyle = "#22d3ee";
+    ctx.strokeStyle = unlocked ? "#34d399" : "#22d3ee";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy - size * 0.05, size * 0.12, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = "#22d3ee";
+    ctx.fillStyle = unlocked ? "#34d399" : "#22d3ee";
     ctx.beginPath();
     ctx.moveTo(cx - size * 0.05, cy + size * 0.05);
     ctx.lineTo(cx + size * 0.05, cy + size * 0.05);
@@ -393,10 +402,10 @@
     ctx.fill();
 
     // Label
-    ctx.fillStyle = "rgba(253, 230, 138, 0.95)";
+    ctx.fillStyle = unlocked ? "rgba(167, 243, 208, 0.95)" : "rgba(253, 230, 138, 0.95)";
     ctx.font = `700 ${Math.max(9, Math.floor(size * 0.18))}px "Inter", sans-serif`;
     ctx.textAlign = "center";
-    ctx.fillText("LOCKED", cx, y - size * 0.18);
+    ctx.fillText(unlocked ? "OPEN" : "LOCKED", cx, y - size * 0.18);
   }
 
   function drawWallLights(m) {
@@ -475,28 +484,83 @@
   // ------------------------------------------------------------------------
   const pressedKeys = new Set();
 
+  // ------------------------------------------------------------------------
+  // Reusable Rectangle (AABB) Collision System
+  // ------------------------------------------------------------------------
+  function rectsOverlap(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+
+  function getPlayerRect(col, row, radius = player.radius) {
+    return {
+      left: col - radius,
+      right: col + radius,
+      top: row - radius,
+      bottom: row + radius,
+    };
+  }
+
+  function getTileRect(col, row) {
+    return {
+      left: col,
+      right: col + 1,
+      top: row,
+      bottom: row + 1,
+    };
+  }
+
   function isSolidTile(col, row) {
     if (row < 0 || row >= ROOM_ROWS || col < 0 || col >= ROOM_COLS) {
       return true;
     }
     const cell = ROOM_MAP[row][col];
-    return cell === 1 || cell === 2;
+    // 1 = outer wall, 2 = environmental pillar/block, 5 = locked door (solid until key collected)
+    if (cell === 1 || cell === 2) return true;
+    if (cell === 5 && !state.hasKey) return true;
+    return false;
   }
 
   function collidesWithSolid(col, row, radius) {
-    const minCol = Math.floor(col - radius);
-    const maxCol = Math.floor(col + radius);
-    const minRow = Math.floor(row - radius);
-    const maxRow = Math.floor(row + radius);
+    const playerBox = getPlayerRect(col, row, radius);
+    const minCol = Math.floor(playerBox.left);
+    const maxCol = Math.floor(playerBox.right);
+    const minRow = Math.floor(playerBox.top);
+    const maxRow = Math.floor(playerBox.bottom);
 
     for (let r = minRow; r <= maxRow; r += 1) {
       for (let c = minCol; c <= maxCol; c += 1) {
-        if (isSolidTile(c, r)) {
+        if (isSolidTile(c, r) && rectsOverlap(playerBox, getTileRect(c, r))) {
           return true;
         }
       }
     }
     return false;
+  }
+
+  function checkInteractiveCollisions() {
+    const playerBox = getPlayerRect(player.col, player.row);
+
+    for (let r = 0; r < ROOM_ROWS; r += 1) {
+      for (let c = 0; c < ROOM_COLS; c += 1) {
+        const cell = ROOM_MAP[r][c];
+        const tileBox = getTileRect(c, r);
+
+        // Player & color key
+        if (cell === 4 && !state.hasKey && rectsOverlap(playerBox, tileBox)) {
+          state.hasKey = true;
+          state.score += 100;
+          updateHud(true);
+        }
+
+        // Player & unlocked door
+        if (cell === 5 && state.hasKey && !state.roomCleared && rectsOverlap(playerBox, tileBox)) {
+          state.roomCleared = true;
+          state.score += 250;
+          state.level += 1;
+          updateHud(true);
+        }
+      }
+    }
   }
 
   function getMoveInput() {
@@ -548,6 +612,7 @@
     }
 
     clampPlayerToRoom();
+    checkInteractiveCollisions();
   }
 
   function drawPlayer(m) {
@@ -743,6 +808,8 @@
     state.level = 1;
     state.score = 0;
     state.elapsedSeconds = 0;
+    state.hasKey = false;
+    state.roomCleared = false;
     state.screen = "playing";
     player.reset();
     titleScreen.classList.add("hidden");
