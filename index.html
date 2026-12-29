@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COLOR VAULT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <!-- HTML5 Canvas prepared for the game -->
+    <canvas id="game-canvas" width="1280" height="720" aria-label="Color Vault game canvas"></canvas>
+
+    <!-- Title Screen Overlay -->
+    <main id="title-screen" class="overlay" aria-labelledby="game-title">
+      <div class="vault-emblem" aria-hidden="true">
+        <span class="gem gem-cyan"></span>
+        <span class="gem gem-amber"></span>
+        <span class="gem gem-magenta"></span>
+        <span class="gem gem-emerald"></span>
+      </div>
+
+      <h1 id="game-title" class="game-title">COLOR VAULT</h1>
+      <p class="game-subtitle">Unlock the Spectrum. Escape the Depths.</p>
+
+      <button id="play-button" class="play-btn" type="button">
+        PLAY
+      </button>
+    </main>
+
+    <!-- Minimal placeholder HUD shown after clicking Play (no gameplay yet) -->
+    <div id="game-hud" class="hud hidden" aria-hidden="true">
+      <button id="back-to-title" class="hud-btn" type="button">Title Screen</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

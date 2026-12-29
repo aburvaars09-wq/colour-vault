@@ -1,0 +1,218 @@
+/* ==========================================================================
+   COLOR VAULT — Dark Puzzle-Adventure Theme
+   ========================================================================== */
+
+:root {
+  --bg-deep: #0b0d14;
+  --bg-panel: #131724;
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --text-primary: #f2f4f8;
+  --text-muted: #8b93a7;
+
+  /* Vault Spectrum Accents */
+  --accent-cyan: #2ee6d6;
+  --accent-amber: #f5b041;
+  --accent-magenta: #e056fd;
+  --accent-emerald: #2ecc71;
+
+  --font-display: "Cinzel", Georgia, serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 35%, #1a1f33 0%, #0b0d14 70%);
+}
+
+/* Game Container */
+#game-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Canvas */
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: #0e111a;
+}
+
+/* Title Screen Overlay */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 2rem;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(22, 27, 44, 0.78) 0%,
+    rgba(8, 10, 16, 0.94) 72%
+  );
+  backdrop-filter: blur(4px);
+  transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+
+.overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Decorative Vault Emblem */
+.vault-emblem {
+  display: grid;
+  grid-template-columns: repeat(2, 16px);
+  gap: 8px;
+  padding: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: rgba(19, 23, 36, 0.85);
+  box-shadow: 0 0 36px rgba(46, 230, 214, 0.12);
+}
+
+.gem {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  transform: rotate(45deg);
+}
+
+.gem-cyan {
+  background: var(--accent-cyan);
+  box-shadow: 0 0 12px var(--accent-cyan);
+}
+
+.gem-amber {
+  background: var(--accent-amber);
+  box-shadow: 0 0 12px var(--accent-amber);
+}
+
+.gem-magenta {
+  background: var(--accent-magenta);
+  box-shadow: 0 0 12px var(--accent-magenta);
+}
+
+.gem-emerald {
+  background: var(--accent-emerald);
+  box-shadow: 0 0 12px var(--accent-emerald);
+}
+
+/* Typography */
+.game-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 6vw, 4.75rem);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+  color: var(--text-primary);
+  text-shadow:
+    0 0 24px rgba(46, 230, 214, 0.28),
+    0 6px 24px rgba(0, 0, 0, 0.8);
+}
+
+.game-subtitle {
+  font-size: clamp(0.9rem, 1.8vw, 1.1rem);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Play Button */
+.play-btn {
+  margin-top: 0.75rem;
+  padding: 0.95rem 3.25rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: #0b0d14;
+  background: linear-gradient(135deg, var(--accent-cyan), #62f5e8);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  box-shadow:
+    0 0 25px rgba(46, 230, 214, 0.35),
+    0 8px 20px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.play-btn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 36px rgba(46, 230, 214, 0.55),
+    0 12px 26px rgba(0, 0, 0, 0.55);
+  filter: brightness(1.06);
+}
+
+.play-btn:active {
+  transform: translateY(0);
+}
+
+.play-btn:focus-visible,
+.hud-btn:focus-visible {
+  outline: 2px solid var(--accent-amber);
+  outline-offset: 4px;
+}
+
+/* Placeholder HUD */
+.hud {
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.hud.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hud-btn {
+  padding: 0.55rem 1.1rem;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  background: rgba(19, 23, 36, 0.82);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.hud-btn:hover {
+  border-color: var(--accent-cyan);
+  background: rgba(28, 34, 52, 0.95);
+}
