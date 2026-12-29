@@ -427,6 +427,118 @@
     }
   }
 
+  // ------------------------------------------------------------------------
+  // Player Character (tile-space coordinates for clean scaling & collision)
+  // ------------------------------------------------------------------------
+  const PLAYER_START = { col: 2.5, row: 4.5 };
+
+  const player = {
+    col: PLAYER_START.col,
+    row: PLAYER_START.row,
+    vx: 0,
+    vy: 0,
+    speed: 4.2, // tiles per second (ready for movement)
+    radius: 0.34, // in tile units (ready for collision detection)
+    facing: "right",
+    color: "#34d399", // distinct bright emerald-mint color
+    idlePhase: 0,
+    getBounds() {
+      return {
+        left: this.col - this.radius,
+        right: this.col + this.radius,
+        top: this.row - this.radius,
+        bottom: this.row + this.radius,
+      };
+    },
+    reset() {
+      this.col = PLAYER_START.col;
+      this.row = PLAYER_START.row;
+      this.vx = 0;
+      this.vy = 0;
+      this.facing = "right";
+      clampPlayerToRoom();
+    },
+  };
+
+  function clampPlayerToRoom() {
+    const minCol = 1 + player.radius;
+    const maxCol = ROOM_COLS - 1 - player.radius;
+    const minRow = 1 + player.radius;
+    const maxRow = ROOM_ROWS - 1 - player.radius;
+
+    player.col = Math.min(Math.max(player.col, minCol), maxCol);
+    player.row = Math.min(Math.max(player.row, minRow), maxRow);
+  }
+
+  function updatePlayer(dt) {
+    player.idlePhase += dt * 3.2;
+    // Boundary restriction stays enforced even before movement input is wired
+    clampPlayerToRoom();
+  }
+
+  function drawPlayer(m) {
+    const x = m.originX + player.col * m.tile;
+    const y = m.originY + player.row * m.tile;
+    const r = player.radius * m.tile;
+
+    // Gentle idle breathing / bob animation
+    const bob = Math.sin(player.idlePhase) * (r * 0.14);
+    const pulse = 0.85 + 0.15 * Math.sin(player.idlePhase);
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.78, r * (0.88 - bob * 0.01), r * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft outer glow aura
+    const aura = ctx.createRadialGradient(0, bob, r * 0.2, 0, bob, r * 1.9);
+    aura.addColorStop(0, "rgba(52, 211, 153, 0.32)");
+    aura.addColorStop(1, "rgba(52, 211, 153, 0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, bob, r * 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Player body (distinct emerald explorer sprite)
+    const bodyGrad = ctx.createRadialGradient(-r * 0.25, bob - r * 0.35, r * 0.1, 0, bob, r);
+    bodyGrad.addColorStop(0, "#a7f3d0");
+    bodyGrad.addColorStop(0.55, player.color);
+    bodyGrad.addColorStop(1, "#059669");
+
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(0, bob, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp rim outline
+    ctx.strokeStyle = `rgba(236, 253, 245, ${0.85 * pulse})`;
+    ctx.lineWidth = Math.max(1.5, r * 0.12);
+    ctx.stroke();
+
+    // Visor / eyes oriented to player.facing
+    const dir = player.facing === "left" ? -1 : 1;
+    const visorX = dir * r * 0.22;
+    const visorY = bob - r * 0.08;
+    ctx.fillStyle = "#062019";
+    ctx.beginPath();
+    ctx.roundRect(visorX - r * 0.42, visorY - r * 0.2, r * 0.84, r * 0.4, r * 0.2);
+    ctx.fill();
+
+    // Glowing eyes
+    ctx.fillStyle = "#fef08a";
+    const eyeOffsetX = r * 0.18;
+    ctx.beginPath();
+    ctx.arc(visorX - eyeOffsetX, visorY, r * 0.09, 0, Math.PI * 2);
+    ctx.arc(visorX + eyeOffsetX, visorY, r * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function renderPuzzleRoom() {
     const m = getRoomMetrics();
 
@@ -472,7 +584,10 @@
       }
     }
 
-    // 4. Decorative vault wall lights
+    // 4. Player character
+    drawPlayer(m);
+
+    // 5. Decorative vault wall lights
     drawWallLights(m);
   }
 
@@ -491,6 +606,7 @@
   // ------------------------------------------------------------------------
   function update(dt) {
     state.time += dt;
+    updatePlayer(dt);
 
     if (state.screen === "playing") {
       state.elapsedSeconds += dt;
@@ -554,6 +670,7 @@
     state.score = 0;
     state.elapsedSeconds = 0;
     state.screen = "playing";
+    player.reset();
     titleScreen.classList.add("hidden");
     updateHud(true);
     render();
