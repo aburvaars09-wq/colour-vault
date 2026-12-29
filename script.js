@@ -13,6 +13,12 @@
   const ctx = canvas ? canvas.getContext("2d") : null;
 
   const titleScreen = document.getElementById("title-screen");
+  const victoryScreen = document.getElementById("victory-screen");
+  const victoryTitle = document.getElementById("victory-title");
+  const victoryMessage = document.getElementById("victory-message");
+  const victoryScore = document.getElementById("victory-score");
+  const victoryContinueButton = document.getElementById("victory-continue-button");
+  const victoryRestartButton = document.getElementById("victory-restart-button");
   const playButton = document.getElementById("play-button");
   const overlayPlayButton = document.getElementById("overlay-play-button");
   const instructionsButton = document.getElementById("instructions-button");
@@ -61,6 +67,7 @@
     collectedKeys: new Set(),
     awardedObjectives: new Set(), // prevents duplicate score rewards
     level1Completed: false,
+    levelPaused: false, // true while showing Level 1 Complete screen
     roomCleared: false,
     gameOver: false,
     width: 0,
@@ -1011,20 +1018,17 @@
     // 3. Check unlocked vault door interaction (prevent progression before all objectives complete)
     const objectiveComplete =
       activeKeys.length > 0 && state.collectedKeys.size === activeKeys.length && allSwitchesActive();
-    if (!vaultDoor.locked && objectiveComplete && !state.roomCleared) {
+    if (!vaultDoor.locked && objectiveComplete && !state.roomCleared && !state.levelPaused) {
       const doorBox = getTileRect(vaultDoor.col, vaultDoor.row);
       if (rectsOverlap(playerBox, doorBox)) {
         awardPoints(`lvl${state.level}-door`, 250);
         if (state.level === 1) {
           state.level1Completed = true;
-          state.level = 2;
-          loadKeysForLevel(2);
-          resetTimerForLevel(2);
-          player.reset();
-          showFeedback("LEVEL 1 COMPLETE! ENTERING LEVEL 2", "#34d399", 2.2);
+          state.levelPaused = true;
+          showVictoryScreen(false);
         } else {
           state.roomCleared = true;
-          showFeedback("VAULT MASTER! YOU WIN! +250", "#f5c451", 3.0);
+          showVictoryScreen(true);
         }
         updateHud(true);
       }
@@ -1054,7 +1058,7 @@
     player.idlePhase += dt * 3.2;
 
     const modalOpen = instructionsModal && !instructionsModal.classList.contains("hidden");
-    if (state.screen !== "playing" || state.gameOver || state.roomCleared || modalOpen) {
+    if (state.screen !== "playing" || state.levelPaused || state.gameOver || state.roomCleared || modalOpen) {
       player.vx = 0;
       player.vy = 0;
       clampPlayerToRoom();
@@ -1373,8 +1377,8 @@
     updateColorCycle(dt);
     updatePlayer(dt);
 
-    // Countdown timer: runs only while playing and stops on victory or lose
-    if (state.screen === "playing" && !state.roomCleared && !state.gameOver) {
+    // Countdown timer: runs only while playing and stops on victory, pause, or lose
+    if (state.screen === "playing" && !state.levelPaused && !state.roomCleared && !state.gameOver) {
       state.remainingSeconds = Math.max(0, state.remainingSeconds - dt);
       if (state.remainingSeconds <= 0) {
         state.gameOver = true;
@@ -1428,7 +1432,46 @@
   // ------------------------------------------------------------------------
   // UI Event Handlers
   // ------------------------------------------------------------------------
+  function showVictoryScreen(isFinal) {
+    if (!victoryScreen) return;
+    if (victoryTitle) {
+      victoryTitle.textContent = isFinal ? "FINAL VICTORY!" : "LEVEL 1 COMPLETE";
+    }
+    if (victoryMessage) {
+      victoryMessage.textContent = isFinal
+        ? "You conquered both vaults and mastered the Color Vault!"
+        : "Great job! Ready for the harder Level 2 vault with switches and an attempts limit?";
+    }
+    if (victoryScore) {
+      victoryScore.textContent = String(state.score);
+    }
+    if (victoryContinueButton) {
+      victoryContinueButton.style.display = isFinal ? "none" : "inline-block";
+    }
+    victoryScreen.classList.remove("hidden");
+    victoryScreen.setAttribute("aria-hidden", "false");
+    playTone(523.25, 1046.5, 0.35, "triangle");
+  }
+
+  function hideVictoryScreen() {
+    if (!victoryScreen) return;
+    victoryScreen.classList.add("hidden");
+    victoryScreen.setAttribute("aria-hidden", "true");
+  }
+
+  function continueToLevel2() {
+    hideVictoryScreen();
+    state.levelPaused = false;
+    state.level = 2;
+    loadKeysForLevel(2);
+    resetTimerForLevel(2);
+    player.reset();
+    showFeedback("LEVEL 2 — NEW VAULT!", "#34d399", 2.0);
+    updateHud(true);
+    render();
+  }
   function handlePlay() {
+    hideVictoryScreen();
     state.screen = "playing";
     titleScreen.classList.add("hidden");
     updateHud(true);
@@ -1436,10 +1479,12 @@
   }
 
   function handleRestart() {
+    hideVictoryScreen();
     state.level = 1;
     state.score = 0;
     state.awardedObjectives.clear();
     state.level1Completed = false;
+    state.levelPaused = false;
     state.roomCleared = false;
     state.gameOver = false;
     state.screen = "playing";
@@ -1471,6 +1516,8 @@
   function bindEvents() {
     playButton?.addEventListener("click", handlePlay);
     overlayPlayButton?.addEventListener("click", handlePlay);
+    victoryContinueButton?.addEventListener("click", continueToLevel2);
+    victoryRestartButton?.addEventListener("click", handleRestart);
     restartButton?.addEventListener("click", handleRestart);
     instructionsButton?.addEventListener("click", openInstructions);
     overlayInstructionsButton?.addEventListener("click", openInstructions);

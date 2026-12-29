@@ -78,6 +78,17 @@
             <button id="overlay-instructions-button" class="btn btn-secondary" type="button">Instructions</button>
           </div>
         </section>
+
+        <!-- Victory / Level Complete Overlay -->
+        <section id="victory-screen" class="overlay hidden" aria-labelledby="victory-title" aria-hidden="true">
+          <h2 id="victory-title" class="overlay-title">LEVEL COMPLETE</h2>
+          <p id="victory-message" class="overlay-subtitle">You unlocked the vault!</p>
+          <p class="victory-score-line">Score: <strong id="victory-score">0</strong></p>
+          <div class="overlay-actions">
+            <button id="victory-continue-button" class="btn btn-primary" type="button">Continue to Level 2</button>
+            <button id="victory-restart-button" class="btn btn-danger" type="button">Play Again</button>
+          </div>
+        </section>
       </div>
     </main>
 
