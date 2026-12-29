@@ -1500,6 +1500,8 @@
   }
   function handlePlay() {
     hideVictoryScreen();
+    hideGameOverScreen();
+    pressedKeys.clear();
     state.screen = "playing";
     titleScreen.classList.add("hidden");
     updateHud(true);
@@ -1509,6 +1511,9 @@
   function handleRestart() {
     hideVictoryScreen();
     hideGameOverScreen();
+    pressedKeys.clear();
+    lastRejectedKeyId = null;
+    rejectCooldown = 0;
     state.level = 1;
     state.score = 0;
     state.awardedObjectives.clear();
