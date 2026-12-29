@@ -160,19 +160,324 @@
     ctx.stroke();
   }
 
-  function renderScene() {
-    if (state.screen !== "playing") {
-      return;
+  // ------------------------------------------------------------------------
+  // Puzzle Room Layout (16 x 9 virtual tile grid, scaled cleanly to canvas)
+  // ------------------------------------------------------------------------
+  const ROOM_COLS = 16;
+  const ROOM_ROWS = 9;
+
+  // 0 = floor, 1 = wall, 2 = pillar/block, 3 = player start, 4 = key pedestal, 5 = locked door
+  const ROOM_MAP = [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+    [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 3, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 5, 1],
+    [1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  ];
+
+  // Decorative wall sconce lights in tile coordinates
+  const WALL_LIGHTS = [
+    { col: 3.5, row: 0.65, color: "#3b82f6" },
+    { col: 8.5, row: 0.65, color: "#22d3ee" },
+    { col: 12.5, row: 0.65, color: "#a855f7" },
+    { col: 3.5, row: 8.35, color: "#a855f7" },
+    { col: 8.5, row: 8.35, color: "#f5c451" },
+    { col: 12.5, row: 8.35, color: "#3b82f6" },
+  ];
+
+  function getRoomMetrics() {
+    const padding = 20;
+    const availW = Math.max(100, state.width - padding * 2);
+    const availH = Math.max(100, state.height - padding * 2);
+    const tile = Math.floor(Math.min(availW / ROOM_COLS, availH / ROOM_ROWS));
+    const roomW = tile * ROOM_COLS;
+    const roomH = tile * ROOM_ROWS;
+    const originX = Math.floor((state.width - roomW) / 2);
+    const originY = Math.floor((state.height - roomH) / 2);
+    return { tile, roomW, roomH, originX, originY };
+  }
+
+  function drawFloorTile(x, y, size, alt) {
+    ctx.fillStyle = alt ? "#12182b" : "#0f1424";
+    ctx.fillRect(x, y, size, size);
+
+    // Inner beveled tile border
+    ctx.strokeStyle = "rgba(148, 179, 255, 0.08)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+
+    // Subtle top highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.02)";
+    ctx.fillRect(x + 2, y + 2, size - 4, 2);
+  }
+
+  function drawWallBlock(x, y, size, isPillar) {
+    // Outer stone body
+    const grad = ctx.createLinearGradient(x, y, x, y + size);
+    if (isPillar) {
+      grad.addColorStop(0, "#27314f");
+      grad.addColorStop(1, "#161c30");
+    } else {
+      grad.addColorStop(0, "#1f2740");
+      grad.addColorStop(1, "#111626");
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, size, size);
+
+    // Inner metallic frame
+    ctx.strokeStyle = isPillar ? "rgba(168, 85, 247, 0.28)" : "rgba(59, 130, 246, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 2, y + 2, size - 4, size - 4);
+
+    // Corner rivets for vault aesthetic
+    const r = Math.max(1.5, size * 0.045);
+    ctx.fillStyle = "rgba(245, 196, 81, 0.25)";
+    const inset = size * 0.16;
+    ctx.fillRect(x + inset - r, y + inset - r, r * 2, r * 2);
+    ctx.fillRect(x + size - inset - r, y + inset - r, r * 2, r * 2);
+    ctx.fillRect(x + inset - r, y + size - inset - r, r * 2, r * 2);
+    ctx.fillRect(x + size - inset - r, y + size - inset - r, r * 2, r * 2);
+  }
+
+  function drawConduitLine(m) {
+    // Energy line connecting the Color Key (col 8, row 4) to the Locked Door (col 14, row 4)
+    const startX = m.originX + 8.5 * m.tile;
+    const startY = m.originY + 4.5 * m.tile;
+    const endX = m.originX + 14.5 * m.tile;
+    const endY = m.originY + 4.5 * m.tile;
+
+    const pulse = 0.45 + 0.25 * Math.sin(state.time * 2.6);
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(34, 211, 238, ${pulse * 0.45})`;
+    ctx.lineWidth = Math.max(4, m.tile * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(180, 245, 255, ${pulse})`;
+    ctx.lineWidth = Math.max(1.5, m.tile * 0.035);
+    ctx.setLineDash([m.tile * 0.18, m.tile * 0.12]);
+    ctx.lineDashOffset = -state.time * 18;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlayerStart(cx, cy, size) {
+    const pulse = 0.85 + 0.15 * Math.sin(state.time * 2.2);
+    const radius = size * 0.36;
+
+    // Glow pad
+    const glow = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius * 1.45);
+    glow.addColorStop(0, "rgba(59, 130, 246, 0.35)");
+    glow.addColorStop(1, "rgba(59, 130, 246, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer rune ring
+    ctx.strokeStyle = `rgba(59, 130, 246, ${0.75 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner player marker
+    ctx.fillStyle = "#3b82f6";
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = "rgba(191, 219, 254, 0.85)";
+    ctx.font = `600 ${Math.max(9, Math.floor(size * 0.18))}px "Inter", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("START", cx, cy + size * 0.62);
+  }
+
+  function drawColorKey(cx, cy, size) {
+    const bob = Math.sin(state.time * 3) * (size * 0.05);
+    const glowR = size * 0.62;
+
+    // Pedestal base
+    ctx.fillStyle = "#1d2540";
+    ctx.strokeStyle = "rgba(34, 211, 238, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Key glow
+    const glow = ctx.createRadialGradient(cx, cy + bob, 2, cx, cy + bob, glowR);
+    glow.addColorStop(0, "rgba(34, 211, 238, 0.45)");
+    glow.addColorStop(1, "rgba(34, 211, 238, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy + bob, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Simple geometric key icon (cyan + gold trim)
+    ctx.save();
+    ctx.translate(cx, cy + bob);
+    ctx.rotate(-Math.PI / 6);
+    ctx.strokeStyle = "#22d3ee";
+    ctx.fillStyle = "#22d3ee";
+    ctx.lineWidth = Math.max(2, size * 0.06);
+    // Key bow (ring)
+    ctx.beginPath();
+    ctx.arc(-size * 0.11, 0, size * 0.11, 0, Math.PI * 2);
+    ctx.stroke();
+    // Key shaft & teeth
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(size * 0.24, 0);
+    ctx.moveTo(size * 0.15, 0);
+    ctx.lineTo(size * 0.15, size * 0.09);
+    ctx.moveTo(size * 0.22, 0);
+    ctx.lineTo(size * 0.22, size * 0.07);
+    ctx.stroke();
+    ctx.restore();
+
+    // Label
+    ctx.fillStyle = "rgba(165, 243, 252, 0.9)";
+    ctx.font = `600 ${Math.max(9, Math.floor(size * 0.18))}px "Inter", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("KEY", cx, cy + size * 0.62);
+  }
+
+  function drawLockedDoor(x, y, size) {
+    const cx = x + size / 2;
+    const cy = y + size / 2;
+
+    // Ambient lock glow
+    const glow = ctx.createRadialGradient(cx, cy, size * 0.1, cx, cy, size * 0.95);
+    glow.addColorStop(0, "rgba(245, 196, 81, 0.35)");
+    glow.addColorStop(0.6, "rgba(34, 211, 238, 0.12)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - size * 0.5, y - size * 0.5, size * 2, size * 2);
+
+    // Door panel
+    ctx.fillStyle = "#1b2036";
+    ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+    ctx.strokeStyle = "#f5c451";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x + 3, y + 3, size - 6, size - 6);
+
+    // Lock bar & keyhole
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy - size * 0.05, size * 0.12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#22d3ee";
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.05, cy + size * 0.05);
+    ctx.lineTo(cx + size * 0.05, cy + size * 0.05);
+    ctx.lineTo(cx + size * 0.03, cy + size * 0.22);
+    ctx.lineTo(cx - size * 0.03, cy + size * 0.22);
+    ctx.closePath();
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = "rgba(253, 230, 138, 0.95)";
+    ctx.font = `700 ${Math.max(9, Math.floor(size * 0.18))}px "Inter", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("LOCKED", cx, y - size * 0.18);
+  }
+
+  function drawWallLights(m) {
+    const flicker = 0.88 + 0.12 * Math.sin(state.time * 3.1);
+    for (let i = 0; i < WALL_LIGHTS.length; i += 1) {
+      const light = WALL_LIGHTS[i];
+      const lx = m.originX + light.col * m.tile;
+      const ly = m.originY + light.row * m.tile;
+      const r = m.tile * 1.4;
+
+      const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, r);
+      glow.addColorStop(0, `${light.color}66`);
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+      ctx.save();
+      ctx.globalAlpha = flicker;
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lamp core
+      ctx.fillStyle = light.color;
+      ctx.beginPath();
+      ctx.arc(lx, ly, Math.max(3, m.tile * 0.09), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function renderPuzzleRoom() {
+    const m = getRoomMetrics();
+
+    // Soft outer shadow around the vault room
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.fillRect(m.originX - 8, m.originY - 8, m.roomW + 16, m.roomH + 16);
+    ctx.restore();
+
+    // 1. Floor tiles & walls
+    for (let row = 0; row < ROOM_ROWS; row += 1) {
+      for (let col = 0; col < ROOM_COLS; col += 1) {
+        const cell = ROOM_MAP[row][col];
+        const x = m.originX + col * m.tile;
+        const y = m.originY + row * m.tile;
+
+        if (cell === 1) {
+          drawWallBlock(x, y, m.tile, false);
+        } else {
+          drawFloorTile(x, y, m.tile, (row + col) % 2 === 0);
+          if (cell === 2) {
+            drawWallBlock(x, y, m.tile, true);
+          }
+        }
+      }
     }
 
-    const { width, height } = state;
-    ctx.save();
-    ctx.fillStyle = "rgba(245, 247, 252, 0.72)";
-    ctx.font = '600 18px "Inter", system-ui, sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("Vault Engine Ready — Puzzle mechanics coming soon.", width / 2, height / 2);
-    ctx.restore();
+    // 2. Puzzle conduit line (connects key pedestal to locked door)
+    drawConduitLine(m);
+
+    // 3. Key interactive/landmark objects
+    for (let row = 0; row < ROOM_ROWS; row += 1) {
+      for (let col = 0; col < ROOM_COLS; col += 1) {
+        const cell = ROOM_MAP[row][col];
+        const x = m.originX + col * m.tile;
+        const y = m.originY + row * m.tile;
+        const cx = x + m.tile / 2;
+        const cy = y + m.tile / 2;
+
+        if (cell === 3) drawPlayerStart(cx, cy, m.tile);
+        if (cell === 4) drawColorKey(cx, cy, m.tile);
+        if (cell === 5) drawLockedDoor(x, y, m.tile);
+      }
+    }
+
+    // 4. Decorative vault wall lights
+    drawWallLights(m);
+  }
+
+  function renderScene() {
+    renderPuzzleRoom();
   }
 
   function render() {
