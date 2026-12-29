@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
-  />
+    rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <div id="app" class="app-shell">
     <!-- 1. Header Section: Title & Status Bar -->
@@ -89,17 +90,20 @@
   </div>
 
   <!-- Instructions Modal -->
-  <div id="instructions-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title" aria-hidden="true">
+  <div id="instructions-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title"
+    aria-hidden="true">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="instructions-title" class="modal-title">How to Play</h2>
-        <button id="close-instructions" class="modal-close" type="button" aria-label="Close instructions">&times;</button>
+        <button id="close-instructions" class="modal-close" type="button"
+          aria-label="Close instructions">&times;</button>
       </div>
       <div class="modal-body">
         <p>Welcome to <strong>COLOR VAULT</strong>, a dark puzzle-adventure game.</p>
         <ul class="instructions-list">
           <li>Click <strong>Play</strong> to enter the vault canvas.</li>
-          <li>Track your progress with the <strong>Level</strong>, <strong>Score</strong>, and <strong>Timer</strong> displays.</li>
+          <li>Track your progress with the <strong>Level</strong>, <strong>Score</strong>, and <strong>Timer</strong>
+            displays.</li>
           <li>Use <strong>Restart</strong> at any time to reset the current session.</li>
         </ul>
         <p class="modal-note">Detailed puzzle mechanics will be added in upcoming steps.</p>
@@ -112,4 +116,5 @@
 
   <script src="script.js"></script>
 </body>
+
 </html>
